@@ -22,7 +22,7 @@
 
         <!--  Dependency version properties below here. -->
         <maven.plugin.testing.annotation.version>3.16.0</maven.plugin.testing.annotation.version>
-        <maven.plugin.testing.harness.version>3.3.0</maven.plugin.testing.harness.version>
+        <maven.plugin.testing.harness.version>3.5.1</maven.plugin.testing.harness.version>
         <maven.enforcer.plugin.version>3.6.2</maven.enforcer.plugin.version>
         <maven.compiler.plugin.version>3.14.1</maven.compiler.plugin.version>
         <maven.gpg.plugin.version>3.2.8</maven.gpg.plugin.version>
