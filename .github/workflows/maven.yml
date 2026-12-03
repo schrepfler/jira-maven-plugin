@@ -17,15 +17,25 @@ on:
 
 jobs:
   build:
-
+    name: Maven ${{ matrix.maven }}
     runs-on: ubuntu-latest
+    # Maven 4 is still a release candidate: report it, but don't block on it.
+    continue-on-error: ${{ matrix.experimental }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - maven: '3.9.5'      # the plugin's minimum
+            experimental: false
+          - maven: '4.0.0-rc-7'
+            experimental: true
 
     steps:
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.19.0
+        uses: s4u/setup-maven-action@v1.22.0
         with:
             java-version: 25
             java-distribution: 'liberica'
-            maven-version: '3.9.5'
+            maven-version: ${{ matrix.maven }}
       - name: Build with Maven
         run: mvn -B verify --file pom.xml
