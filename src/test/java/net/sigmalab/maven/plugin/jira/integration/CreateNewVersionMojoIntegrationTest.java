@@ -4,21 +4,18 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
-import org.junit.After;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.jira.rest.client.api.domain.Version;
 
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 
-@RunWith(JUnit4.class)
 public class CreateNewVersionMojoIntegrationTest extends AbstractJiraIntegrationTest {
     
     private static final String TEST_VERSION_PREFIX = "IntegrationTest-";
     
-    @After
+    @AfterEach
     public void cleanupTestData() {
         cleanupTestVersions(TEST_VERSION_PREFIX);
     }

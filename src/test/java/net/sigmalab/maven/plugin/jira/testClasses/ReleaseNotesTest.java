@@ -11,9 +11,9 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -27,10 +27,8 @@ import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.apache.maven.plugin.MojoFailureException;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.RestClientException;
@@ -50,7 +48,6 @@ import net.sigmalab.maven.plugin.jira.formats.PlainTextGenerator;
 /**
  * Search paging, version handling and output escaping of the release notes.
  */
-@RunWith(JUnit4.class)
 public class ReleaseNotesTest {
 
     private static final String URL = "https://jira.example.com/browse/KEY";
@@ -58,7 +55,7 @@ public class ReleaseNotesTest {
     private JiraRestClient client;
     private SearchRestClient searchClient;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         client = mock(JiraRestClient.class);
         searchClient = mock(SearchRestClient.class);

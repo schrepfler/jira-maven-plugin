@@ -1,7 +1,9 @@
 package net.sigmalab.maven.plugin.jira.testClasses;
 
-import static org.junit.Assert.fail;
-import static org.junit.Assert.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+import static org.junit.jupiter.api.Assertions.fail;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 import static org.mockito.ArgumentMatchers.any;
@@ -9,10 +11,8 @@ import static org.mockito.ArgumentMatchers.any;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugin.logging.Log;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.ProjectRestClient;
@@ -35,7 +35,6 @@ import java.io.File;
  * - MojoExecutionException: Thrown during parameter validation in execute() method
  * - MojoFailureException: Thrown during mojo-specific validation in doExecute() method
  */
-@RunWith(JUnit4.class)
 public class ParameterValidationTest {
 
     private Log mockLog;
@@ -46,7 +45,7 @@ public class ParameterValidationTest {
     private Project mockProject;
     
     @SuppressWarnings("unchecked")
-    @Before
+    @BeforeEach
     public void setUp() {
         mockLog = mock(Log.class);
         
@@ -69,10 +68,8 @@ public class ParameterValidationTest {
      * Provides better error messages when assertions fail.
      */
     private void assertMojoExecutionExceptionWithMessage(Exception e, String expectedMessageFragment) {
-        assertTrue("Exception should be MojoExecutionException but was: " + e.getClass().getName(),
-                   e instanceof MojoExecutionException);
-        assertTrue("Expected message to contain '" + expectedMessageFragment + "' but was: " + e.getMessage(),
-                   e.getMessage().contains(expectedMessageFragment));
+        assertTrue(e instanceof MojoExecutionException, "Exception should be MojoExecutionException but was: " + e.getClass().getName());
+        assertTrue(e.getMessage().contains(expectedMessageFragment), "Expected message to contain '" + expectedMessageFragment + "' but was: " + e.getMessage());
     }
     
     /**
@@ -196,7 +193,7 @@ public class ParameterValidationTest {
     /**
      * Test that validation fails when development version is missing in CreateNewVersionMojo
      */
-    @Test(expected = MojoFailureException.class)
+    @Test
     public void testMissingDevelopmentVersion() throws MojoExecutionException, MojoFailureException {
         CreateNewVersionMojo mojo = new CreateNewVersionMojo();
         mojo.setJiraUser("user");
@@ -211,13 +208,13 @@ public class ParameterValidationTest {
         mojo.setJiraRestClient(mockClient);
         
         // This should throw MojoFailureException
-        mojo.doExecute(mockClient);
+        assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
     }
     
     /**
      * Test that validation fails when release version is missing in ReleaseVersionMojo
      */
-    @Test(expected = MojoFailureException.class)
+    @Test
     public void testMissingReleaseVersion() throws MojoExecutionException, MojoFailureException {
         ReleaseVersionMojo mojo = new ReleaseVersionMojo();
         mojo.setJiraUser("user");
@@ -232,13 +229,13 @@ public class ParameterValidationTest {
         mojo.setJiraRestClient(mockClient);
         
         // This should throw MojoFailureException
-        mojo.doExecute(mockClient);
+        assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
     }
     
     /**
      * Test that validation fails when required parameters are missing in GenerateReleaseNotesMojo
      */
-    @Test(expected = MojoFailureException.class)
+    @Test
     public void testMissingGenerateReleaseNotesParameters() throws MojoExecutionException, MojoFailureException {
         GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
         mojo.setJiraUser("user");
@@ -253,7 +250,7 @@ public class ParameterValidationTest {
         mojo.setJiraRestClient(mockClient);
         
         // This should throw MojoFailureException
-        mojo.doExecute(mockClient);
+        assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
     }
     
     // Edge Case Tests
@@ -387,7 +384,7 @@ public class ParameterValidationTest {
     /**
      * Test that validation fails when finalName is required but not provided in CreateNewVersionMojo
      */
-    @Test(expected = MojoFailureException.class)
+    @Test
     public void testFinalNameRequiredWhenFlagEnabled() throws MojoExecutionException, MojoFailureException {
         CreateNewVersionMojo mojo = new CreateNewVersionMojo();
         mojo.setJiraUser("user");
@@ -401,6 +398,6 @@ public class ParameterValidationTest {
         JiraRestClient mockClient = mock(JiraRestClient.class);
         mojo.setJiraRestClient(mockClient);
         
-        mojo.doExecute(mockClient);
+        assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
     }
 }

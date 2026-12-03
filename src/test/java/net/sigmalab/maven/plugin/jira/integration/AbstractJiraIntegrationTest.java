@@ -1,9 +1,10 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
-import org.junit.After;
-import org.junit.Assume;
-import org.junit.Before;
-import org.junit.BeforeClass;
+import org.junit.jupiter.api.AfterEach;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Project;
 import com.atlassian.jira.rest.client.api.domain.Version;
@@ -16,8 +17,6 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 
-import static java.lang.System.getProperty;
-import static java.lang.System.getenv;
 
 public abstract class AbstractJiraIntegrationTest {
     
@@ -30,14 +29,14 @@ public abstract class AbstractJiraIntegrationTest {
     protected JiraRestClient jiraRestClient;
     protected Project jiraProject;
     
-    @BeforeClass
+    @BeforeAll
     public static void setupEnvironment() {
         // Load from system properties or environment variables
-        JIRA_URL = getProperty("jira.url", getenv("JIRA_URL"));
-        JIRA_USERNAME = getProperty("jira.username", getenv("JIRA_USERNAME"));
-        JIRA_PASSWORD = getProperty("jira.password", getenv("JIRA_PASSWORD"));
-        JIRA_PAT = getProperty("jira.pat", getenv("JIRA_PAT"));
-        JIRA_PROJECT_KEY = getProperty("jira.projectKey", getenv("JIRA_PROJECT_KEY"));
+        JIRA_URL = LiveJiraSettings.setting("jira.url", "JIRA_URL");
+        JIRA_USERNAME = LiveJiraSettings.setting("jira.username", "JIRA_USERNAME");
+        JIRA_PASSWORD = LiveJiraSettings.setting("jira.password", "JIRA_PASSWORD");
+        JIRA_PAT = LiveJiraSettings.setting("jira.pat", "JIRA_PAT");
+        JIRA_PROJECT_KEY = LiveJiraSettings.setting("jira.projectKey", "JIRA_PROJECT_KEY");
         
         // Debug output
         System.out.println("=== Integration Test Configuration ===");
@@ -49,14 +48,10 @@ public abstract class AbstractJiraIntegrationTest {
         System.out.println("=====================================");
         
         // Check basic required configuration
-        Assume.assumeNotNull(
-            "Integration tests require JIRA URL. Set -Djira.url=... or JIRA_URL environment variable",
-            JIRA_URL
-        );
-        Assume.assumeNotNull(
-            "Integration tests require JIRA Project Key. Set -Djira.projectKey=... or JIRA_PROJECT_KEY environment variable",
-            JIRA_PROJECT_KEY
-        );
+        assumeTrue(JIRA_URL != null,
+            "Integration tests require JIRA URL. Set -Djira.url=... or JIRA_URL environment variable");
+        assumeTrue(JIRA_PROJECT_KEY != null,
+            "Integration tests require JIRA Project Key. Set -Djira.projectKey=... or JIRA_PROJECT_KEY environment variable");
         
         // Check authentication configuration (related params bundled together)
         // Check for both null and empty string
@@ -65,24 +60,16 @@ public abstract class AbstractJiraIntegrationTest {
         boolean hasBothAuth = hasPassword && hasPAT;
         boolean hasEitherAuth = hasPassword || hasPAT;
         
-        Assume.assumeFalse(
-            "Integration tests require only ONE authentication method. Provide either password OR PAT, not both",
-            hasBothAuth
-        );
+        assumeFalse(hasBothAuth, "Integration tests require only ONE authentication method. Provide either password OR PAT, not both");
         
-        Assume.assumeTrue(
-            "Integration tests require authentication. Provide either -Djira.password=... or -Djira.pat=...",
-            hasEitherAuth
-        );
+        assumeTrue(hasEitherAuth, "Integration tests require authentication. Provide either -Djira.password=... or -Djira.pat=...");
         
         // Username is always required (for both password and PAT authentication)
-        Assume.assumeNotNull(
-            "Integration tests require JIRA username. Set -Djira.username=... or JIRA_USERNAME environment variable",
-            JIRA_USERNAME
-        );
+        assumeTrue(JIRA_USERNAME != null,
+            "Integration tests require JIRA username. Set -Djira.username=... or JIRA_USERNAME environment variable");
     }
     
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         // Create Jira client
         AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
@@ -105,7 +92,7 @@ public abstract class AbstractJiraIntegrationTest {
         jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
     }
     
-    @After
+    @AfterEach
     public void tearDown() {
         try {
             // Perform cleanup operations first

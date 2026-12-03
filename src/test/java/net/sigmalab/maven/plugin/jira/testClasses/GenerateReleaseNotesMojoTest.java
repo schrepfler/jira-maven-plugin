@@ -13,11 +13,9 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Set;
 
-import org.apache.commons.io.FileUtils;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import java.nio.file.Files;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.atlassian.util.concurrent.Promise;
@@ -30,7 +28,6 @@ import com.atlassian.jira.rest.client.api.domain.SearchResult;
 
 import net.sigmalab.maven.plugin.jira.GenerateReleaseNotesMojo;
 
-@RunWith(JUnit4.class)
 public class GenerateReleaseNotesMojoTest {
     private static final String RELEASE_VERSION = "3.3.2.SR1";
 
@@ -50,7 +47,7 @@ public class GenerateReleaseNotesMojoTest {
     private GenerateReleaseNotesMojo releaseNoteMojo;
 
     @SuppressWarnings("unchecked")
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         releaseNoteMojo = new GenerateReleaseNotesMojo();
         
@@ -104,7 +101,8 @@ public class GenerateReleaseNotesMojoTest {
         releaseNoteMojo.execute();
 
         assertThat(targetFile.exists(), is(true));
-        assertThat(FileUtils.contentEqualsIgnoreEOL(targetFile, staticFile, null), is(true));
+        // Line by line, so line endings do not matter and a mismatch shows the differing lines
+        assertThat(Files.readAllLines(targetFile.toPath()), is(Files.readAllLines(staticFile.toPath())));
     }
 
     

@@ -1,15 +1,15 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Project;
@@ -26,7 +26,6 @@ import java.net.URI;
  * Integration test that specifically tests Personal Access Token (PAT) authentication.
  * This test will be skipped if JIRA_PAT is not set.
  */
-@RunWith(JUnit4.class)
 public class PersonalAccessTokenAuthenticationIT {
     
     private static final String TEST_VERSION_PREFIX = "PATAuth-Test-";
@@ -39,21 +38,20 @@ public class PersonalAccessTokenAuthenticationIT {
     protected JiraRestClient jiraRestClient;
     protected Project jiraProject;
     
-    @BeforeClass
+    @BeforeAll
     public static void setupEnvironment() {
         // Load from system properties or environment variables
-        JIRA_URL = System.getProperty("jira.url", System.getenv("JIRA_URL"));
-        JIRA_USERNAME = System.getProperty("jira.username", System.getenv("JIRA_USERNAME"));
-        JIRA_PAT = System.getProperty("jira.pat", System.getenv("JIRA_PAT"));
-        JIRA_PROJECT_KEY = System.getProperty("jira.projectKey", System.getenv("JIRA_PROJECT_KEY"));
+        JIRA_URL = LiveJiraSettings.setting("jira.url", "JIRA_URL");
+        JIRA_USERNAME = LiveJiraSettings.setting("jira.username", "JIRA_USERNAME");
+        JIRA_PAT = LiveJiraSettings.setting("jira.pat", "JIRA_PAT");
+        JIRA_PROJECT_KEY = LiveJiraSettings.setting("jira.projectKey", "JIRA_PROJECT_KEY");
         
         // Skip test if PAT authentication is not configured
-        org.junit.Assume.assumeTrue("PAT authentication not configured, skipping test", 
-            JIRA_URL != null && JIRA_PROJECT_KEY != null && 
-            JIRA_USERNAME != null && JIRA_PAT != null);
+        assumeTrue(JIRA_URL != null && JIRA_PROJECT_KEY != null && 
+            JIRA_USERNAME != null && JIRA_PAT != null, "PAT authentication not configured, skipping test");
     }
     
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         // Create Jira client with PAT authentication
         AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
@@ -65,7 +63,7 @@ public class PersonalAccessTokenAuthenticationIT {
         jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
     }
     
-    @After
+    @AfterEach
     public void tearDown() {
         // Clean up test versions
         if (jiraRestClient != null) {

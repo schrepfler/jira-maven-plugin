@@ -4,9 +4,9 @@ import static org.hamcrest.CoreMatchers.containsString;
 import static org.hamcrest.CoreMatchers.instanceOf;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -24,10 +24,8 @@ import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.apache.maven.settings.crypto.SettingsDecryptionRequest;
 import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.httpclient.api.Request;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
@@ -40,14 +38,13 @@ import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 /**
  * Error handling, settings.xml credentials, authentication choice and client lifecycle of {@link AbstractJiraMojo}.
  */
-@RunWith(JUnit4.class)
 public class AbstractJiraMojoTest {
 
     private static final String SERVER_ID = "jira";
 
     private JiraRestClient client;
 
-    @Before
+    @BeforeEach
     public void setUp() {
         client = mock(JiraRestClient.class);
     }
