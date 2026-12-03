@@ -15,7 +15,7 @@ import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Project;
 import com.atlassian.jira.rest.client.api.domain.Version;
 import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClientFactory;
-import com.atlassian.jira.rest.client.auth.PersonalAccessTokenAuthenticationHandler;
+import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 
@@ -57,10 +57,9 @@ public class PersonalAccessTokenAuthenticationIT {
     public void setUp() throws Exception {
         // Create Jira client with PAT authentication
         AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
-        jiraRestClient = factory.createWithAuthenticationHandler(
-            new URI(JIRA_URL),
-            new PersonalAccessTokenAuthenticationHandler(JIRA_USERNAME, JIRA_PAT)
-        );
+        jiraRestClient = JIRA_USERNAME != null
+            ? factory.createWithBasicHttpAuthentication(new URI(JIRA_URL), JIRA_USERNAME, JIRA_PAT)
+            : factory.createWithAuthenticationHandler(new URI(JIRA_URL), new BearerTokenAuthenticationHandler(JIRA_PAT));
         
         // Get project information
         jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();

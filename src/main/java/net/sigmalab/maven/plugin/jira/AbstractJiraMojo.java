@@ -1,10 +1,10 @@
 package net.sigmalab.maven.plugin.jira;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
 
-import com.atlassian.jira.rest.client.auth.PersonalAccessTokenAuthenticationHandler;
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
 import org.apache.maven.plugin.MojoExecutionException;
@@ -15,13 +15,16 @@ import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
-import org.apache.maven.shared.utils.xml.Xpp3Dom;
+import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.codehaus.plexus.components.secdispatcher.SecDispatcher;
 import org.codehaus.plexus.components.secdispatcher.SecDispatcherException;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.JiraRestClientFactory;
+import com.atlassian.jira.rest.client.api.RestClientException;
 import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClientFactory;
+
+import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
 import javax.inject.Inject;
 
@@ -38,6 +41,8 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     private static final String JIRA_ISSUE_URL_PREFIX = "/browse/";
 
     private static final String SCOPE_SESSION = "session";
+
+    private static final String SETTINGS_PAT_ELEMENT = "jiraPersonalAccessToken";
 
     @Parameter(defaultValue = "${settings}", readonly = true)
     private Settings settings;
@@ -99,7 +104,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
      * Returns if this plugin is enabled for this context
      * 
      */
-    @Parameter
+    @Parameter(property = "jira.skip", defaultValue = "false")
     protected boolean skip;
 
     /**
@@ -142,24 +147,45 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
             // If not set, leave as null so validation will fail
         }
 
-        if ( (jiraUsername == null || jiraPassword == null) && (settings != null) ) {
-            Server server = settings.getServer(this.settingsKey);
+        boolean missingSecret = isBlank(jiraPassword) && isBlank(jiraPersonalAccessToken);
+        if ( settings == null || (jiraUsername != null && !missingSecret) ) {
+            return;
+        }
 
-            if ( server != null ) {
-                if ( jiraUsername == null ) {
-                    jiraUsername = server.getUsername();
-                }
+        Server server = settings.getServer(this.settingsKey);
+        if ( server == null ) {
+            return;
+        }
 
-                if ( jiraPassword == null ) {
-                    jiraPassword = decrypt(server.getPassword(), settingsKey);
-                }
+        if ( jiraUsername == null ) {
+            jiraUsername = server.getUsername();
+        }
 
-                Xpp3Dom configuration = (Xpp3Dom) server.getConfiguration();
-                if (configuration != null) {
-                    jiraPersonalAccessToken = configuration.getChild("jiraPersonalAccessToken").getValue();
-                }
+        if ( missingSecret ) {
+            // A token in the server's <configuration> takes precedence over the server's <password>.
+            String token = readSettingsToken(server);
+            if ( !isBlank(token) ) {
+                jiraPersonalAccessToken = decrypt(token, settingsKey);
+            } else if ( server.getPassword() != null ) {
+                jiraPassword = decrypt(server.getPassword(), settingsKey);
             }
         }
+    }
+
+    /**
+     * Reads {@code <jiraPersonalAccessToken>} from the server's {@code <configuration>} in settings.xml.
+     */
+    private String readSettingsToken(Server server) {
+        Object configuration = server.getConfiguration();
+        if ( !(configuration instanceof Xpp3Dom) ) {
+            return null;
+        }
+        Xpp3Dom child = ((Xpp3Dom) configuration).getChild(SETTINGS_PAT_ELEMENT);
+        return child != null ? child.getValue() : null;
+    }
+
+    private static boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
     }
 
     /**
@@ -203,42 +229,78 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
             }
         }
 
+        loadUserInfoFromSettings();
+        log.debug("JIRA URL    == [" + jiraURL + "]");
+        log.debug("JIRA user   == [" + jiraUsername + "]");
+        log.debug("PAT         == [" + (jiraPersonalAccessToken != null ? "********" : "null") + "]");
+        log.debug("Project key == [" + getJiraProjectKey() + "]");
+
+        // Validate parameters after loading from settings
+        validateParameters();
+
+        // Only a client this mojo creates is closed here; an injected one belongs to the caller.
+        boolean ownsClient = false;
         try {
-            final JiraRestClientFactory jiraRestClientFactory = new AsynchronousJiraRestClientFactory();
-
-            loadUserInfoFromSettings();
-            log.debug("JIRA URL    == [" + jiraURL + "]");
-            log.debug("JIRA user   == [" + jiraUsername + "]");
-            log.debug("PAT         == [" + (jiraPersonalAccessToken != null ? "********" : "null") + "]");
-            log.debug("Project key == [" + getJiraProjectKey() + "]");
-            
-            // Validate parameters after loading from settings
-            validateParameters();
-
             if ( jiraRestClient == null ) {
-                if (jiraPersonalAccessToken != null) {
-                    jiraRestClient = jiraRestClientFactory.createWithAuthenticationHandler(computeRootURI(jiraURL),
-                            new PersonalAccessTokenAuthenticationHandler(jiraUsername, jiraPersonalAccessToken));
-                } else {
-                    jiraRestClient = jiraRestClientFactory.createWithBasicHttpAuthentication(computeRootURI(jiraURL), jiraUsername, jiraPassword);
-                }
+                jiraRestClient = createClient(connectionConfig.getCredentials());
+                ownsClient = true;
             }
 
-            try {
-                log.debug("Starting execution ...");
-
-                doExecute(jiraRestClient);
+            log.debug("Starting execution ...");
+            doExecute(jiraRestClient);
+            log.debug("All done!");
+        } catch (RestClientException e) {
+            throw new MojoExecutionException(describe(e), e);
+        } catch (URISyntaxException e) {
+            throw new MojoExecutionException("Invalid JIRA URL: " + jiraURL, e);
+        } catch (RuntimeException e) {
+            throw new MojoExecutionException("Jira request failed: " + e.getMessage(), e);
+        } finally {
+            if ( ownsClient ) {
+                closeClient();
             }
-            finally {
-                log.debug("All done!");
-            }
-        } catch (MojoExecutionException | MojoFailureException e) {
-            log.error("Error when executing mojo", e);
-            throw e;
-        } catch (Exception e) {
-            log.error("Error when executing mojo", e);
-            // Only log unexpected exceptions, do not rethrow
         }
+    }
+
+    private JiraRestClient createClient(JiraCredentials credentials) throws URISyntaxException {
+        final JiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
+        URI rootURI = computeRootURI(jiraURL);
+
+        if ( credentials.usesBearerToken() ) {
+            getLog().debug("Authenticating with a bearer personal access token");
+            return factory.createWithAuthenticationHandler(rootURI,
+                    new BearerTokenAuthenticationHandler(credentials.getPersonalAccessToken().get()));
+        }
+
+        String secret = credentials.getPersonalAccessToken().orElseGet(() -> credentials.getPassword().get());
+        getLog().debug("Authenticating with HTTP Basic authentication");
+        return factory.createWithBasicHttpAuthentication(rootURI, credentials.getUsername().get(), secret);
+    }
+
+    private void closeClient() {
+        try {
+            jiraRestClient.close();
+        } catch (IOException e) {
+            getLog().warn("Failed to close the Jira REST client: " + e.getMessage());
+        } finally {
+            jiraRestClient = null;
+        }
+    }
+
+    private String describe(RestClientException e) {
+        String status = e.getStatusCode().isPresent() ? "HTTP " + e.getStatusCode().get() : "no HTTP status";
+        String hint = "";
+        if ( e.getStatusCode().isPresent() ) {
+            int code = e.getStatusCode().get();
+            if ( code == 401 ) {
+                hint = " Check the Jira credentials.";
+            } else if ( code == 403 ) {
+                hint = " The Jira user lacks permission for this operation.";
+            } else if ( code == 404 ) {
+                hint = " Check the JIRA URL and project key [" + getJiraProjectKey() + "].";
+            }
+        }
+        return "Jira request failed (" + status + "): " + e.getMessage() + hint;
     }
 
     private URI computeRootURI(String url) throws URISyntaxException {
@@ -262,6 +324,9 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     public abstract void doExecute(JiraRestClient restClient) throws MojoFailureException;
 
     private String decrypt(String str, String server) {
+        if ( securityDispatcher == null || str == null || !securityDispatcher.isAnyEncryptedString(str) ) {
+            return str;
+        }
         try {
             return securityDispatcher.decrypt(str);
         }
@@ -273,6 +338,10 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
 
     public boolean isSkip() {
         return skip;
+    }
+
+    public void setSkip(boolean skip) {
+        this.skip = skip;
     }
 
     /**
