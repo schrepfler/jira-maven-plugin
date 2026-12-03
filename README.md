@@ -11,7 +11,8 @@ This Maven plugin allows the manipulation of Atlassian Jira project fixVersions 
 
 | Plugin | Java (Maven JVM) | Maven | Atlassian Jira REST client | Notes |
 |--------|------------------|-------|----------------------------|-------|
-| 0.11.x | 25+ | 3.9.5+ | 8.x | Current line |
+| 0.12.x | 25+ | 3.9.5+ | 8.x | Current line |
+| 0.11.x | 25+ | 3.9.5+ | 8.x | Superseded by 0.12.x (same requirements) |
 | 0.10.x | 21+ | 3.9.5+ | 7.x | Use 0.10.2 or later: **0.10.0 does not work** (goals fail to load) |
 | 0.9.7  | 8+  | 3.x | 5.2.x | Last 0.9 release on Maven Central |
 
