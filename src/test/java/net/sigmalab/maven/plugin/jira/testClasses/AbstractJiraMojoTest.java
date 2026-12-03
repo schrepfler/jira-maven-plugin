@@ -11,6 +11,8 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+import static org.mockito.ArgumentMatchers.any;
 
 import java.util.Collections;
 
@@ -18,6 +20,9 @@ import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
+import org.apache.maven.settings.crypto.SettingsDecrypter;
+import org.apache.maven.settings.crypto.SettingsDecryptionRequest;
+import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.junit.Before;
 import org.junit.Test;
@@ -211,6 +216,31 @@ public class AbstractJiraMojoTest {
         assertThat(credentials.getUsername().get(), is("pom-user"));
         assertThat(credentials.getPassword().get(), is("pom-password"));
         assertFalse(credentials.getPersonalAccessToken().isPresent());
+    }
+
+    @Test
+    public void settingsSecretsAreDecrypted() throws Exception {
+        SettingsDecrypter decrypter = mock(SettingsDecrypter.class);
+        when(decrypter.decrypt(any(SettingsDecryptionRequest.class))).thenAnswer(call -> {
+            Server encrypted = ((SettingsDecryptionRequest) call.getArgument(0)).getServers().get(0);
+            Server decrypted = encrypted.clone();
+            decrypted.setPassword("decrypted(" + encrypted.getPassword() + ")");
+            SettingsDecryptionResult result = mock(SettingsDecryptionResult.class);
+            when(result.getServer()).thenReturn(decrypted);
+            when(result.getProblems()).thenReturn(Collections.emptyList());
+            return result;
+        });
+
+        TestAbstractJiraMojo mojo = new TestAbstractJiraMojo();
+        configure(mojo);
+        mojo.setSettingsDecrypter(decrypter);
+        mojo.setSettings(settingsWith(server("user", null, "{encrypted-token}")));
+        mojo.setJiraRestClient(client);
+
+        mojo.execute();
+
+        assertThat(mojo.getConnectionConfig().getCredentials().getPersonalAccessToken().get(),
+                is("decrypted({encrypted-token})"));
     }
 
     // --- authentication choice ------------------------------------------------------------------

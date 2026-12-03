@@ -16,8 +16,10 @@ import org.apache.maven.project.MavenProject;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
-import org.codehaus.plexus.components.secdispatcher.SecDispatcher;
-import org.codehaus.plexus.components.secdispatcher.SecDispatcherException;
+import org.apache.maven.settings.building.SettingsProblem;
+import org.apache.maven.settings.crypto.DefaultSettingsDecryptionRequest;
+import org.apache.maven.settings.crypto.SettingsDecrypter;
+import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.JiraRestClientFactory;
@@ -47,8 +49,8 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     @Parameter(defaultValue = "${settings}", readonly = true)
     private Settings settings;
 
-    @Inject()
-    private SecDispatcher securityDispatcher;
+    @Inject
+    private SettingsDecrypter settingsDecrypter;
 
     @Parameter(defaultValue = "${session}", readonly = true)
     private MavenSession mavenSession;
@@ -68,8 +70,9 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     /**
      * JIRA Installation URL. If not informed, it will use the
      * project.issueManagement.url info.
+     * Not marked required for Maven, so that skip works without it; execute() reports a missing URL.
      **/
-    @Parameter(defaultValue = "${project.issueManagement.url}", required = true)
+    @Parameter(defaultValue = "${project.issueManagement.url}")
     protected String jiraURL;
 
     /**
@@ -323,17 +326,22 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
 
     public abstract void doExecute(JiraRestClient restClient) throws MojoFailureException;
 
-    private String decrypt(String str, String server) {
-        if ( securityDispatcher == null || str == null || !securityDispatcher.isAnyEncryptedString(str) ) {
-            return str;
+    /**
+     * Decrypts a value encrypted with {@code mvn --encrypt-password}; plain values are returned unchanged.
+     */
+    private String decrypt(String value, String serverId) {
+        if ( settingsDecrypter == null || value == null ) {
+            return value;
         }
-        try {
-            return securityDispatcher.decrypt(str);
+
+        Server holder = new Server();
+        holder.setId(serverId);
+        holder.setPassword(value);
+        SettingsDecryptionResult result = settingsDecrypter.decrypt(new DefaultSettingsDecryptionRequest(holder));
+        for ( SettingsProblem problem : result.getProblems() ) {
+            getLog().warn("Failed to decrypt a secret of server " + serverId + ": " + problem.getMessage());
         }
-        catch ( SecDispatcherException | java.io.IOException e ) {
-            getLog().warn("Failed to decrypt password/passphrase for server " + server + ", using auth token as is");
-            return str;
-        }
+        return result.getServer() != null ? result.getServer().getPassword() : value;
     }
 
     public boolean isSkip() {
@@ -384,6 +392,10 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
 
     public void setSettings(Settings settings) {
         this.settings = settings;
+    }
+
+    public void setSettingsDecrypter(SettingsDecrypter settingsDecrypter) {
+        this.settingsDecrypter = settingsDecrypter;
     }
 
     public void setSettingsKey(String settingsKey) {

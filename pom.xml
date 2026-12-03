@@ -46,13 +46,13 @@
         <!-- don't bump mockito to 5 as it requires java 11 -->
         <mockito.version>4.11.0</mockito.version>
         <junit.version>4.13.2</junit.version>
-        <plexus-sec-dispatcher.version>4.1.0</plexus-sec-dispatcher.version>
         <maven-shade-plugin.version>3.5.2</maven-shade-plugin.version>
         <maven-dependency-plugin.version>3.6.1</maven-dependency-plugin.version>
         <maven-assembly-plugin.version>3.7.1</maven-assembly-plugin.version>
         <maven-install-plugin.version>3.1.1</maven-install-plugin.version>
         <jira-rest-java-client-core.version>7.0.1</jira-rest-java-client-core.version>
         <maven.failsafe.plugin.version>3.5.4</maven.failsafe.plugin.version>
+        <maven.invoker.plugin.version>3.10.1</maven.invoker.plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     </properties>
 
@@ -179,17 +179,20 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- SettingsDecrypter: Maven's own decryption of encrypted settings.xml passwords. Do not bundle a
+             plexus-sec-dispatcher: Maven cannot inject the plugin's copy, which made every goal fail to load. -->
+        <dependency>
+            <groupId>org.apache.maven</groupId>
+            <artifactId>maven-settings-builder</artifactId>
+            <version>${maven.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.apache.maven.plugin-tools</groupId>
             <artifactId>maven-plugin-annotations</artifactId>
             <version>${maven.plugin.testing.annotation.version}</version>
             <scope>provided</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.codehaus.plexus</groupId>
-            <artifactId>plexus-sec-dispatcher</artifactId>
-            <version>${plexus-sec-dispatcher.version}</version>
         </dependency>
 
         <!-- test -->
@@ -214,13 +217,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Required for plexus-sec-dispatcher 4.x in tests -->
-        <dependency>
-            <groupId>org.apache.maven</groupId>
-            <artifactId>maven-settings-builder</artifactId>
-            <version>${maven.version}</version>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <scm>
@@ -321,6 +317,7 @@
                         <configuration>
                             <includes>
                                 <include>**/*IntegrationTest.java</include>
+                                <include>**/*IT.java</include>
                             </includes>
                             <systemPropertyVariables>
                                 <jira.url>${jira.url}</jira.url>
@@ -520,6 +517,36 @@
                         <exclude>**/integration/**/*.java</exclude>
                     </excludes>
                 </configuration>
+            </plugin>
+
+            <!--
+                Runs the plugin inside real Maven builds (src/it). Unit tests create the mojos directly and
+                cannot catch a goal that Maven fails to load, which is what broke every goal in 0.10.0.
+                Skip with -Dinvoker.skip=true.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-invoker-plugin</artifactId>
+                <version>${maven.invoker.plugin.version}</version>
+                <configuration>
+                    <cloneProjectsTo>${project.build.directory}/it</cloneProjectsTo>
+                    <localRepositoryPath>${project.build.directory}/local-repo</localRepositoryPath>
+                    <settingsFile>src/it/settings.xml</settingsFile>
+                    <postBuildHookScript>verify</postBuildHookScript>
+                    <streamLogsOnFailures>true</streamLogsOnFailures>
+                    <goals>
+                        <goal>validate</goal>
+                    </goals>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>integration-test</id>
+                        <goals>
+                            <goal>install</goal>
+                            <goal>run</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
