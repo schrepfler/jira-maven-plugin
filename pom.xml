@@ -242,6 +242,29 @@
                 <plugins>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>enforce-release</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseVersion>
+                                            <message>A release must not have a -SNAPSHOT version.</message>
+                                        </requireReleaseVersion>
+                                        <requireReleaseDeps>
+                                            <message>A release must not depend on -SNAPSHOT artifacts.</message>
+                                        </requireReleaseDeps>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
                         <executions>
                             <execution>
@@ -417,8 +440,15 @@
                             <rules>
                                 <requireMavenVersion>
                                     <version>[3.9.5,)</version>
-                                    <message>Maven 3.x line needed.</message>
+                                    <message>Maven 3.9.5 or newer is required to build this plugin.</message>
                                 </requireMavenVersion>
+                                <requireJavaVersion>
+                                    <version>[21,)</version>
+                                    <message>Java 21 or newer is required: the Atlassian Jira REST client 7.x is built for Java 21.</message>
+                                </requireJavaVersion>
+                                <requirePluginVersions>
+                                    <message>Every plugin must declare a version so builds and releases are reproducible.</message>
+                                </requirePluginVersions>
                             </rules>
                         </configuration>
                     </execution>
