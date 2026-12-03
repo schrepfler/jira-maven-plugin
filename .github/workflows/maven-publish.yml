@@ -1,59 +1,94 @@
-# This workflow will build a package using Maven and then publish it to GitHub packages when a release is created
-# For more information see: https://github.com/actions/setup-java#apache-maven-with-a-settings-path
+# Publishes a release to Maven Central through the Sonatype Central Portal.
+#
+# - GitHub release published (tag vX.Y.Z): the POM version must be X.Y.Z (no -SNAPSHOT). The bundle is
+#   uploaded, validated and published, and the job waits until Central reports it as published.
+# - Manual run (workflow_dispatch): a dry run. The POM's X.Y.Z-SNAPSHOT is built as X.Y.Z, signed,
+#   uploaded and validated, but NOT published. The deployment then waits in the Central Portal
+#   (https://central.sonatype.com/publishing/deployments), where you drop it (or publish it by hand).
 
 name: Maven Package
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-publish-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-
+  publish:
     runs-on: ubuntu-latest
 
     steps:
-    - uses: actions/checkout@v5
-    
-    - name: Set up JDK 21
-      uses: actions/setup-java@v5
-      with:
-        java-version: 21
-        distribution: 'zulu'
-        server-id: central                                    # Value of the distributionManagement/repository/id field of the pom.xml
-        server-username: MAVEN_USERNAME                       # env variable for username in deploy
-        server-password: MAVEN_PASSWORD                       # env variable for token in deploy
-    
-    - name: Import GPG key
-      run: |
-        # Write key and convert escaped newlines (\n) to actual newlines
-        echo -e "${{ secrets.OSSRH_GPG_SECRET_KEY }}" > "$RUNNER_TEMP/private-key.asc"
-        
-        # Check file info
-        echo "Key file size: $(wc -c < "$RUNNER_TEMP/private-key.asc") bytes"
-        echo "Key file lines: $(wc -l < "$RUNNER_TEMP/private-key.asc") lines"
-        
-        # Verify it looks like a proper PGP key
-        if grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$RUNNER_TEMP/private-key.asc"; then
-          echo "✓ File contains PGP key header"
-        else
-          echo "✗ File does NOT contain PGP key header!"
-          exit 1
-        fi
-        
-        # Import the key
-        gpg --batch --import "$RUNNER_TEMP/private-key.asc"
-        
-        # List imported keys
-        echo "Successfully imported keys:"
-        gpg --list-secret-keys --keyid-format LONG
-        
-        # Clean up
-        rm "$RUNNER_TEMP/private-key.asc"
+      - uses: actions/checkout@v5
 
-    - name: Publish package
-      run: mvn --no-transfer-progress --batch-mode -DperformRelease=true clean deploy
-      env:
-        MAVEN_USERNAME: ${{ secrets.OSSRH_USERNAME }}
-        MAVEN_PASSWORD: ${{ secrets.OSSRH_TOKEN }}
-        MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: 'zulu'
+          cache: maven
+          server-id: central                  # publishingServerId of central-publishing-maven-plugin
+          server-username: MAVEN_USERNAME     # env variable holding the Central Portal token username
+          server-password: MAVEN_PASSWORD     # env variable holding the Central Portal token password
+
+      - name: Check version
+        id: version
+        env:
+          EVENT: ${{ github.event_name }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="$(./mvnw -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)"
+          if [ "$EVENT" = "release" ]; then
+            if [[ "$VERSION" == *-SNAPSHOT ]]; then
+              echo "::error::POM version is $VERSION. Central rejects SNAPSHOT versions for releases; set the release version before tagging."
+              exit 1
+            fi
+            if [ "$TAG" != "v$VERSION" ]; then
+              echo "::error::Release tag '$TAG' does not match POM version '$VERSION' (expected 'v$VERSION')."
+              exit 1
+            fi
+          else
+            VERSION="${VERSION%-SNAPSHOT}"
+            echo "Dry run: building $VERSION (upload and validate only, not published)."
+            ./mvnw -B -q -ntp versions:set -DnewVersion="$VERSION" -DgenerateBackupPoms=false
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Import GPG key
+        env:
+          GPG_KEY: ${{ secrets.OSSRH_GPG_SECRET_KEY }}
+        run: |
+          KEY_FILE="$RUNNER_TEMP/private-key.asc"
+          # The secret may store the armored key with literal "\n" sequences; %b turns them into newlines.
+          printf '%b\n' "$GPG_KEY" > "$KEY_FILE"
+          if ! grep -q "BEGIN PGP PRIVATE KEY BLOCK" "$KEY_FILE"; then
+            rm -f "$KEY_FILE"
+            echo "::error::OSSRH_GPG_SECRET_KEY does not contain an armored PGP private key."
+            exit 1
+          fi
+          gpg --batch --import "$KEY_FILE"
+          rm -f "$KEY_FILE"
+          echo "Signing key fingerprint(s):"
+          gpg --batch --list-secret-keys --with-colons | awk -F: '$1 == "sec" { want = 1 } $1 == "fpr" && want { print "  " $10; want = 0 }'
+
+      - name: Publish to Maven Central
+        if: github.event_name == 'release'
+        run: ./mvnw -B -ntp -Prelease clean deploy -DautoPublish=true -DwaitUntil=PUBLISHED
+        env:
+          MAVEN_USERNAME: ${{ secrets.OSSRH_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.OSSRH_TOKEN }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}
+
+      - name: Upload and validate only (dry run)
+        if: github.event_name == 'workflow_dispatch'
+        run: ./mvnw -B -ntp -Prelease clean deploy -DautoPublish=false -DwaitUntil=VALIDATED "-DdeploymentName=dry run ${{ steps.version.outputs.version }}"
+        env:
+          MAVEN_USERNAME: ${{ secrets.OSSRH_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.OSSRH_TOKEN }}
+          MAVEN_GPG_PASSPHRASE: ${{ secrets.OSSRH_GPG_SECRET_KEY_PASSWORD }}

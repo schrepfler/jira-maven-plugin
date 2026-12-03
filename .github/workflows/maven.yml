@@ -8,10 +8,12 @@ on:
     branches:
       - master
       - develop
+      - 'support/**'
   pull_request:
     branches:
       - master
       - develop
+      - 'support/**'
 
 jobs:
   build:
