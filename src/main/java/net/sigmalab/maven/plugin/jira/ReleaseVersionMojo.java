@@ -4,7 +4,7 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
-import org.joda.time.DateTime;
+import java.time.LocalDate;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Version;
@@ -117,7 +117,7 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
         VersionInputBuilder vib = new VersionInputBuilder(getJiraProjectKey(), releaseVersion);
         
         vib.setReleased(true);
-        vib.setReleaseDate(new DateTime());
+        vib.setReleaseDate(LocalDate.now());
 
         Version updatedVersion = restClient.getVersionRestClient().updateVersion(releaseVersion.getSelf(), vib.build()).claim();
 

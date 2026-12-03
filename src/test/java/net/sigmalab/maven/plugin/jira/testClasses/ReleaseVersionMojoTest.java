@@ -11,7 +11,7 @@ import java.util.Arrays;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
-import org.joda.time.DateTime;
+import java.time.LocalDate;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -42,14 +42,14 @@ public class ReleaseVersionMojoTest {
     private static String TESTKEY = "TESTKEY";
 
     // Latest version is released.
-    private static final Version[] VERSION_ARRAY = new Version[] { new Version(null, null, "3.1", "Release 3.1 (Delta)", false, true, new DateTime()),
-                                                                  new Version(null, null, "3.0", "Release 3.0 (Gamma)", false, false, new DateTime()),
-                                                                  new Version(null, null, "2.0", "Release 2.0 (Beta)",  false, false, new DateTime()),
-                                                                  new Version(null, null, "1.0", "Release 1.0 (Alpha)", false, false, new DateTime()) };
+    private static final Version[] VERSION_ARRAY = new Version[] { new Version(null, null, "3.1", "Release 3.1 (Delta)", false, true, LocalDate.now()),
+                                                                  new Version(null, null, "3.0", "Release 3.0 (Gamma)", false, false, LocalDate.now()),
+                                                                  new Version(null, null, "2.0", "Release 2.0 (Beta)",  false, false, LocalDate.now()),
+                                                                  new Version(null, null, "1.0", "Release 1.0 (Alpha)", false, false, LocalDate.now()) };
     
     private static final Iterable<Version> VERSIONS = Arrays.asList(VERSION_ARRAY);
 
-    private static final DateTime RELEASE_TIME = new DateTime();
+    private static final LocalDate RELEASE_TIME = LocalDate.now();
     private static final Version RELEASED_VERSION = new Version(null, null, "3.0", "Release 3.0 (Gamma)", false, true, RELEASE_TIME);
 
 	

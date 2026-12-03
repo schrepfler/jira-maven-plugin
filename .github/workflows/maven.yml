@@ -24,7 +24,7 @@ jobs:
       - name: Setup Maven Action
         uses: s4u/setup-maven-action@v1.19.0
         with:
-            java-version: 21
+            java-version: 25
             java-distribution: 'liberica'
             maven-version: '3.9.5'
       - name: Build with Maven

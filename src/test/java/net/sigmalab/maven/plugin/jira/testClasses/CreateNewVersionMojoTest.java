@@ -7,7 +7,7 @@ import java.util.Arrays;
 
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
-import org.joda.time.DateTime;
+import java.time.LocalDate;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -36,10 +36,10 @@ import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 @RunWith(JUnit4.class)
 public class CreateNewVersionMojoTest  {
 
-    private static final Version[] VERSION_ARRAY = new Version[] { new Version(null, null, "3.1", "Release 3.1 (Delta)", false, false, new DateTime()),
-                                                                   new Version(null, null, "3.0", "Release 3.0 (Gamma)", false, false, new DateTime()),
-                                                                   new Version(null, null, "2.0", "Release 2.0 (Beta)",  false, false, new DateTime()),
-                                                                   new Version(null, null, "1.0", "Release 1.0 (Alpha)", false, false, new DateTime()) };
+    private static final Version[] VERSION_ARRAY = new Version[] { new Version(null, null, "3.1", "Release 3.1 (Delta)", false, false, LocalDate.now()),
+                                                                   new Version(null, null, "3.0", "Release 3.0 (Gamma)", false, false, LocalDate.now()),
+                                                                   new Version(null, null, "2.0", "Release 2.0 (Beta)",  false, false, LocalDate.now()),
+                                                                   new Version(null, null, "1.0", "Release 1.0 (Alpha)", false, false, LocalDate.now()) };
     private static final Iterable<Version> VERSIONS = Arrays.asList(VERSION_ARRAY);
 
 	private CreateNewVersionMojo jiraVersionMojo;

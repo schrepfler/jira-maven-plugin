@@ -6,7 +6,7 @@
     <artifactId>jira-maven-plugin</artifactId>
     <packaging>maven-plugin</packaging>
     <name>Maven Jira Plugin</name>
-    <version>0.10.1-SNAPSHOT</version>
+    <version>0.11.0-SNAPSHOT</version>
     <description>This maven plugin contains MOJOs to ease integration with Jira</description>
     <url>https://github.com/schrepfler/jira-maven-plugin</url>
 
@@ -21,7 +21,7 @@
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 
         <!--  Dependency version properties below here. -->
-        <maven.plugin.testing.annotation.version>3.15.1</maven.plugin.testing.annotation.version>
+        <maven.plugin.testing.annotation.version>3.16.0</maven.plugin.testing.annotation.version>
         <maven.plugin.testing.harness.version>3.3.0</maven.plugin.testing.harness.version>
         <maven.enforcer.plugin.version>3.6.2</maven.enforcer.plugin.version>
         <maven.compiler.plugin.version>3.14.1</maven.compiler.plugin.version>
@@ -36,15 +36,15 @@
         <maven.deploy.plugin.version>3.1.4</maven.deploy.plugin.version>
         <maven.install.plugin.version>3.1.4</maven.install.plugin.version>
         <maven.jar.plugin.version>3.4.2</maven.jar.plugin.version>
-        <maven.plugin.plugin.version>3.15.1</maven.plugin.plugin.version>
+        <maven.plugin.plugin.version>3.16.0</maven.plugin.plugin.version>
         <maven.resources.plugin.version>3.3.1</maven.resources.plugin.version>
         <maven.site.plugin.version>4.0.0-M16</maven.site.plugin.version>
         <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
         <maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
         <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
-        <mockito.version>4.11.0</mockito.version>
+        <mockito.version>5.25.0</mockito.version>
         <junit.version>4.13.2</junit.version>
-        <jira-rest-java-client-core.version>7.0.1</jira-rest-java-client-core.version>
+        <jira-rest-java-client-core.version>8.0.1</jira-rest-java-client-core.version>
         <maven.failsafe.plugin.version>3.5.4</maven.failsafe.plugin.version>
         <maven.invoker.plugin.version>3.10.1</maven.invoker.plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
@@ -434,8 +434,8 @@
                                     <message>Maven 3.9.5 or newer is required to build this plugin.</message>
                                 </requireMavenVersion>
                                 <requireJavaVersion>
-                                    <version>[21,)</version>
-                                    <message>Java 21 or newer is required: the Atlassian Jira REST client 7.x is built for Java 21.</message>
+                                    <version>[25,)</version>
+                                    <message>Java 25 or newer is required: the Atlassian Jira REST client 8.x is built for Java 25.</message>
                                 </requireJavaVersion>
                                 <requirePluginVersions>
                                     <message>Every plugin must declare a version so builds and releases are reproducible.</message>
@@ -450,8 +450,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
-                    <source>21</source>
-                    <target>21</target>
+                    <release>25</release>
                 </configuration>
             </plugin>
 
