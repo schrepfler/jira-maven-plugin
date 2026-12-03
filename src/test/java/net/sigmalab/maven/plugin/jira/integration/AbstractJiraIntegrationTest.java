@@ -10,7 +10,7 @@ import com.atlassian.jira.rest.client.api.domain.Version;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 import com.atlassian.jira.rest.client.api.SearchRestClient;
 import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClientFactory;
-import com.atlassian.jira.rest.client.auth.PersonalAccessTokenAuthenticationHandler;
+import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
 import java.io.IOException;
 import java.net.URI;
@@ -88,10 +88,11 @@ public abstract class AbstractJiraIntegrationTest {
         AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
         
         if (JIRA_PAT != null) {
-            jiraRestClient = factory.createWithAuthenticationHandler(
-                new URI(JIRA_URL),
-                new PersonalAccessTokenAuthenticationHandler(JIRA_USERNAME, JIRA_PAT)
-            );
+            // Same rules as the plugin: a token with a username is sent as Basic auth (Jira Cloud
+            // API token), a token on its own as a bearer token (Jira Data Center PAT).
+            jiraRestClient = JIRA_USERNAME != null
+                ? factory.createWithBasicHttpAuthentication(new URI(JIRA_URL), JIRA_USERNAME, JIRA_PAT)
+                : factory.createWithAuthenticationHandler(new URI(JIRA_URL), new BearerTokenAuthenticationHandler(JIRA_PAT));
         } else {
             jiraRestClient = factory.createWithBasicHttpAuthentication(
                 new URI(JIRA_URL),

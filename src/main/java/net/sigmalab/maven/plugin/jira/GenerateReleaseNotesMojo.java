@@ -9,6 +9,8 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
@@ -17,7 +19,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.google.common.collect.Iterables;
+import com.atlassian.jira.rest.client.api.domain.SearchResult;
 
 import net.sigmalab.maven.plugin.jira.formats.Generator;
 
@@ -29,6 +31,9 @@ import net.sigmalab.maven.plugin.jira.formats.Generator;
  */
 @Mojo(name = "generate-release-notes", defaultPhase = LifecyclePhase.DEPLOY)
 public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
+
+    /** Issues requested per search call; Jira may return fewer per page than asked for. */
+    static final int PAGE_SIZE = 100;
 
     /**
      * JQL Template to find issues associated with this version.
@@ -116,8 +121,8 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         
         getLog().info("Generating release note ...");
         
-        Iterable<Issue> issues = getIssues(jiraRestClient);
-        getLog().info("Found " + Iterables.size(issues) + " issues.");
+        List<Issue> issues = getIssues(jiraRestClient);
+        getLog().info("Found " + issues.size() + " issues.");
 
         try {
             output(jiraRestClient, issues);
@@ -128,16 +133,42 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     }
 
     /**
-     * Recover issues from JIRA based on JQL Filter
+     * Recover issues from JIRA based on JQL Filter, page by page, up to {@link #maxIssues}.
      * 
      * @param restClient
      * @return
      */
-    private Iterable<Issue> getIssues(JiraRestClient restClient) {
-        String jql = format(jqlTemplate, getJiraProjectKey(), releaseVersion);
+    private List<Issue> getIssues(JiraRestClient restClient) {
+        String version = releaseVersion.replace("-SNAPSHOT", "");
+        String jql = format(jqlTemplate, getJiraProjectKey(), version);
         getLog().info("Searching for issues matching JQL Query: " + jql);
 
-        return restClient.getSearchClient().searchJql(jql, maxIssues, 0, null).claim().getIssues();
+        List<Issue> issues = new ArrayList<>();
+        int total = 0;
+        while ( issues.size() < maxIssues ) {
+            int pageSize = Math.min(PAGE_SIZE, maxIssues - issues.size());
+            SearchResult page = restClient.getSearchClient().searchJql(jql, pageSize, issues.size(), null).claim();
+            total = page.getTotal();
+
+            int received = 0;
+            for ( Issue issue : page.getIssues() ) {
+                if ( issues.size() >= maxIssues ) {
+                    break;
+                }
+                issues.add(issue);
+                received++;
+            }
+
+            if ( received == 0 || issues.size() >= total ) {
+                break;
+            }
+        }
+
+        if ( total > issues.size() ) {
+            getLog().warn("The search matched " + total + " issues; only the first " + issues.size()
+                    + " are in the release notes. Raise maxIssues to include more.");
+        }
+        return issues;
     }
 
     /**

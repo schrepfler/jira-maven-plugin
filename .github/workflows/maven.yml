@@ -8,10 +8,12 @@ on:
     branches:
       - master
       - develop
+      - 'support/**'
   pull_request:
     branches:
       - master
       - develop
+      - 'support/**'
 
 jobs:
   build:
@@ -26,4 +28,4 @@ jobs:
             java-distribution: 'liberica'
             maven-version: '3.9.5'
       - name: Build with Maven
-        run: mvn -B package --file pom.xml
+        run: mvn -B verify --file pom.xml

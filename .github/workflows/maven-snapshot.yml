@@ -1,0 +1,57 @@
+# Publishes -SNAPSHOT builds of develop and support/* branches to the Central Portal snapshot repository:
+#   https://central.sonatype.com/repository/maven-snapshots/
+# Snapshots are not validated or signed, can be overwritten, and Central deletes them after 90 days.
+# A commit whose POM version is not a -SNAPSHOT (e.g. a release commit) is skipped.
+
+name: Maven Snapshot
+
+on:
+  push:
+    branches:
+      - develop
+      - 'support/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maven-snapshot-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  snapshot:
+    # Forks have no Central credentials.
+    if: github.repository == 'schrepfler/jira-maven-plugin'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          java-version: 21
+          distribution: 'zulu'
+          cache: maven
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+
+      - name: Check version
+        id: version
+        run: |
+          VERSION="$(./mvnw -B -q -ntp help:evaluate -Dexpression=project.version -DforceStdout)"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == *-SNAPSHOT ]]; then
+            echo "Publishing snapshot $VERSION"
+          else
+            echo "POM version $VERSION is not a SNAPSHOT; skipping snapshot publish."
+          fi
+
+      - name: Publish snapshot
+        if: endsWith(steps.version.outputs.version, '-SNAPSHOT')
+        run: ./mvnw -B -ntp clean deploy
+        env:
+          MAVEN_USERNAME: ${{ secrets.OSSRH_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.OSSRH_TOKEN }}

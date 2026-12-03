@@ -50,8 +50,9 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
         validateMojoParameters();
         
         Iterable<Version> versions = getProjectVersions(jiraRestClient);
+        String versionName = ( releaseVersion != null ? releaseVersion.replace("-SNAPSHOT", "") : null );
         Version thisReleaseVersion = ( autoDiscoverLatestRelease ? calculateLatestReleaseVersion(versions)
-                                                                 : getVersion(jiraRestClient, getReleaseVersion()) );
+                                                                 : findVersion(versions, versionName) );
 
         if ( thisReleaseVersion != null ) {
             getLog().debug("Releasing Version " + thisReleaseVersion.getName());
@@ -61,23 +62,18 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
             if (autoDiscoverLatestRelease) {
                 throw new MojoFailureException("No unreleased version found to release. Please create a version first.");
             } else {
-                throw new MojoFailureException("Version '" + releaseVersion + "' not found in JIRA. Please check the version exists.");
+                throw new MojoFailureException("Version '" + versionName + "' not found in JIRA. Please check the version exists.");
             }
         }
     }
 
     /**
-     * 
-     * @param restClient
-     * @param versionString
-     * @return
+     * Finds a version by name, ignoring case.
      */
-    private Version getVersion(JiraRestClient restClient, String versionString) {
-        Iterable<Version> versions = getProjectVersions(restClient);
-
+    private Version findVersion(Iterable<Version> versions, String versionName) {
         if ( versions != null ) {
             for ( Version version : versions ) {
-                if ( version.getName().equalsIgnoreCase(versionString) ) {
+                if ( version.getName().equalsIgnoreCase(versionName) ) {
                     return version;
                 }
             }
@@ -109,25 +105,6 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
         }
 
         return null;
-    }
-
-    /**
-     * Check if version is already present on array
-     * 
-     * @param versions
-     * @param newDevVersion
-     * @return
-     */
-    public boolean isVersionAlreadyPresent(Version[] versions, String newDevVersion) {
-        if ( versions != null ) {
-            for ( Version remoteVersion : versions ) {
-                if ( remoteVersion.getName().equalsIgnoreCase(newDevVersion) ) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**

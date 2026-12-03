@@ -1,18 +1,12 @@
 <project xmlns="http://maven.apache.org/POM/4.0.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/maven-v4_0_0.xsd">
 
-    <parent>
-        <groupId>org.sonatype.oss</groupId>
-        <artifactId>oss-parent</artifactId>
-        <version>9</version>
-    </parent>
-
     <modelVersion>4.0.0</modelVersion>
     <groupId>net.sigmalab.maven.plugins</groupId>
     <artifactId>jira-maven-plugin</artifactId>
     <packaging>maven-plugin</packaging>
     <name>Maven Jira Plugin</name>
-    <version>0.9.11-SNAPSHOT</version>
+    <version>0.10.1-SNAPSHOT</version>
     <description>This maven plugin contains MOJOs to ease integration with Jira</description>
     <url>https://github.com/schrepfler/jira-maven-plugin</url>
 
@@ -35,7 +29,6 @@
         <maven.cyclonedx.plugin.version>2.9.1</maven.cyclonedx.plugin.version>
         <license.maven.plugin.version>2.7.0</license.maven.plugin.version>
         <versions.maven.plugin.version>2.19.1</versions.maven.plugin.version>
-        <jira.rest.java.client.version>${jira-rest-java-client-core.version}</jira.rest.java.client.version>
         <fugue.version>6.1.2</fugue.version>
         <maven.version>3.9.11</maven.version>
         <gitflow.maven.plugin.version>1.21.0</gitflow.maven.plugin.version>
@@ -49,17 +42,12 @@
         <maven.surefire.plugin.version>3.5.4</maven.surefire.plugin.version>
         <maven.javadoc.plugin.version>3.12.0</maven.javadoc.plugin.version>
         <maven-source-plugin.version>3.3.1</maven-source-plugin.version>
-        <!-- don't bump mockito to 5 as it requires java 11 -->
         <mockito.version>4.11.0</mockito.version>
         <junit.version>4.13.2</junit.version>
-        <plexus-sec-dispatcher.version>4.1.0</plexus-sec-dispatcher.version>
-        <maven-shade-plugin.version>3.5.2</maven-shade-plugin.version>
-        <maven-dependency-plugin.version>3.6.1</maven-dependency-plugin.version>
-        <maven-assembly-plugin.version>3.7.1</maven-assembly-plugin.version>
-        <maven-install-plugin.version>3.1.1</maven-install-plugin.version>
         <jira-rest-java-client-core.version>7.0.1</jira-rest-java-client-core.version>
         <maven.failsafe.plugin.version>3.5.4</maven.failsafe.plugin.version>
-        <central-publishing-maven-plugin.version>0.9.0</central-publishing-maven-plugin.version>
+        <maven.invoker.plugin.version>3.10.1</maven.invoker.plugin.version>
+        <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     </properties>
 
     <repositories>
@@ -89,7 +77,7 @@
     </pluginRepositories>
 
     <prerequisites>
-        <maven>3.5.4</maven>
+        <maven>3.9.5</maven>
     </prerequisites>
 
     <developers>
@@ -124,18 +112,6 @@
             <url>http://schrepfler.blogspot.com</url>
         </developer>
     </developers>
-
-    <distributionManagement>
-        <snapshotRepository>
-            <id>central</id>
-            <url>https://central.sonatype.com/api/v1/publisher/upload</url>
-        </snapshotRepository>
-
-        <repository>
-            <id>central</id>
-            <url>https://central.sonatype.com/api/v1/publisher/upload</url>
-        </repository>
-    </distributionManagement>
 
     <licenses>
         <license>
@@ -197,17 +173,20 @@
             <scope>provided</scope>
         </dependency>
 
+        <!-- SettingsDecrypter: Maven's own decryption of encrypted settings.xml passwords. Do not bundle a
+             plexus-sec-dispatcher: Maven cannot inject the plugin's copy, which made every goal fail to load. -->
+        <dependency>
+            <groupId>org.apache.maven</groupId>
+            <artifactId>maven-settings-builder</artifactId>
+            <version>${maven.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
         <dependency>
             <groupId>org.apache.maven.plugin-tools</groupId>
             <artifactId>maven-plugin-annotations</artifactId>
             <version>${maven.plugin.testing.annotation.version}</version>
             <scope>provided</scope>
-        </dependency>
-
-        <dependency>
-            <groupId>org.codehaus.plexus</groupId>
-            <artifactId>plexus-sec-dispatcher</artifactId>
-            <version>${plexus-sec-dispatcher.version}</version>
         </dependency>
 
         <!-- test -->
@@ -232,13 +211,6 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Required for plexus-sec-dispatcher 4.x in tests -->
-        <dependency>
-            <groupId>org.apache.maven</groupId>
-            <artifactId>maven-settings-builder</artifactId>
-            <version>${maven.version}</version>
-            <scope>test</scope>
-        </dependency>
     </dependencies>
 
     <scm>
@@ -247,22 +219,53 @@
         <url>https://github.com/schrepfler/jira-maven-plugin</url>
     </scm>
 
-    <!-- 
-    	Define a profile used to perform releases of the artifacts
-        See: https://blog.sonatype.com/2010/01/how-to-generate-pgp-signatures-with-maven/
-    -->
     <profiles>
+        <!--
+            Artifacts Maven Central requires on top of the main build (which already attaches sources):
+            a javadoc jar and GPG signatures. Activate with -Prelease.
+            Deliberately not activated by -DperformRelease, which would also trigger Maven 3's built-in
+            release-profile and attach a second sources jar.
+        -->
         <profile>
-            <id>release-sign-artifacts</id>
-            <activation>
-                <property>
-                    <name>performRelease</name>
-                    <value>true</value>
-                </property>
-            </activation>
-
+            <id>release</id>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-enforcer-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>enforce-release</id>
+                                <goals>
+                                    <goal>enforce</goal>
+                                </goals>
+                                <configuration>
+                                    <rules>
+                                        <requireReleaseVersion>
+                                            <message>A release must not have a -SNAPSHOT version.</message>
+                                        </requireReleaseVersion>
+                                        <requireReleaseDeps>
+                                            <message>A release must not depend on -SNAPSHOT artifacts.</message>
+                                        </requireReleaseDeps>
+                                    </rules>
+                                </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
@@ -275,7 +278,8 @@
                                     <goal>sign</goal>
                                 </goals>
                                 <configuration>
-                                    <!-- Prevent gpg from using pinentry programs, needed for GitHub Actions -->
+                                    <!-- Prevent gpg from using pinentry programs, needed for GitHub Actions.
+                                         The passphrase is read from the MAVEN_GPG_PASSPHRASE environment variable. -->
                                     <gpgArguments>
                                         <arg>--pinentry-mode</arg>
                                         <arg>loopback</arg>
@@ -283,25 +287,6 @@
                                 </configuration>
                             </execution>
                         </executions>
-                    </plugin>
-                </plugins>
-            </build>
-        </profile>
-
-        <profile>
-            <id>java8</id>
-            <activation>
-                <jdk>1.8</jdk>
-            </activation>
-            <build>
-                <plugins>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-javadoc-plugin</artifactId>
-                        <version>${maven.javadoc.plugin.version}</version>
-                        <configuration>
-                            <doclint>none</doclint>
-                        </configuration>
                     </plugin>
                 </plugins>
             </build>
@@ -326,6 +311,7 @@
                         <configuration>
                             <includes>
                                 <include>**/*IntegrationTest.java</include>
+                                <include>**/*IT.java</include>
                             </includes>
                             <systemPropertyVariables>
                                 <jira.url>${jira.url}</jira.url>
@@ -445,8 +431,15 @@
                             <rules>
                                 <requireMavenVersion>
                                     <version>[3.9.5,)</version>
-                                    <message>Maven 3.x line needed.</message>
+                                    <message>Maven 3.9.5 or newer is required to build this plugin.</message>
                                 </requireMavenVersion>
+                                <requireJavaVersion>
+                                    <version>[21,)</version>
+                                    <message>Java 21 or newer is required: the Atlassian Jira REST client 7.x is built for Java 21.</message>
+                                </requireJavaVersion>
+                                <requirePluginVersions>
+                                    <message>Every plugin must declare a version so builds and releases are reproducible.</message>
+                                </requirePluginVersions>
                             </rules>
                         </configuration>
                     </execution>
@@ -483,7 +476,9 @@
                 <extensions>true</extensions>
                 <configuration>
                     <publishingServerId>central</publishingServerId>
-                    <autoPublish>true</autoPublish>
+                    <!-- Releases: defaults (autoPublish=false, waitUntil=validated) upload and validate only;
+                         the release workflow passes -DautoPublish=true -DwaitUntil=published. -->
+                    <centralSnapshotsUrl>https://central.sonatype.com/repository/maven-snapshots/</centralSnapshotsUrl>
                 </configuration>
             </plugin>
 
@@ -516,6 +511,36 @@
                         <exclude>**/integration/**/*.java</exclude>
                     </excludes>
                 </configuration>
+            </plugin>
+
+            <!--
+                Runs the plugin inside real Maven builds (src/it). Unit tests create the mojos directly and
+                cannot catch a goal that Maven fails to load, which is what broke every goal in 0.10.0.
+                Skip with -Dinvoker.skip=true.
+            -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-invoker-plugin</artifactId>
+                <version>${maven.invoker.plugin.version}</version>
+                <configuration>
+                    <cloneProjectsTo>${project.build.directory}/it</cloneProjectsTo>
+                    <localRepositoryPath>${project.build.directory}/local-repo</localRepositoryPath>
+                    <settingsFile>src/it/settings.xml</settingsFile>
+                    <postBuildHookScript>verify</postBuildHookScript>
+                    <streamLogsOnFailures>true</streamLogsOnFailures>
+                    <goals>
+                        <goal>validate</goal>
+                    </goals>
+                </configuration>
+                <executions>
+                    <execution>
+                        <id>integration-test</id>
+                        <goals>
+                            <goal>install</goal>
+                            <goal>run</goal>
+                        </goals>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
