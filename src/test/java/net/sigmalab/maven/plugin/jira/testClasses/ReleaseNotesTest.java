@@ -6,8 +6,14 @@ import static org.hamcrest.CoreMatchers.not;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.mockito.Mockito.when;
 
 import java.io.File;
@@ -20,12 +26,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.maven.plugin.MojoFailureException;
 import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.JUnit4;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
+import com.atlassian.jira.rest.client.api.RestClientException;
 import com.atlassian.jira.rest.client.api.SearchRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 import com.atlassian.jira.rest.client.api.domain.SearchResult;
@@ -134,6 +142,96 @@ public class ReleaseNotesTest {
         generate(mojo);
 
         assertThat(jql.get(), is("project = 'KEY' AND fixVersion = '2.3.0'"));
+    }
+
+    // --- Jira Cloud --------------------------------------------------------------------------------
+
+    /** Serves {@code total} issues the way Jira Cloud's /search/jql does: pages linked by nextPageToken. */
+    private void serveCloudIssues(int total, int serverPageCap) {
+        when(searchClient.enhancedSearchJql(anyString(), anyInt(), isNull(), eq(Collections.singleton("*navigable")), isNull()))
+                .thenAnswer(call -> cloudPage(0, call.getArgument(1), total, serverPageCap));
+        when(searchClient.enhancedSearchJql(anyString(), anyInt(), anyString(), eq(Collections.singleton("*navigable")), isNull()))
+                .thenAnswer(call -> cloudPage(Integer.parseInt(call.getArgument(2)), call.getArgument(1), total, serverPageCap));
+    }
+
+    private static Promise<SearchResult> cloudPage(int start, int maxResults, int total, int serverPageCap) {
+        int end = Math.min(total, start + Math.min(maxResults, serverPageCap));
+        List<Issue> page = new ArrayList<>();
+        for ( int i = start; i < end; i++ ) {
+            page.add(issue("KEY-" + (i + 1), "Issue " + (i + 1)));
+        }
+        return Promises.promise(new SearchResult(page, end < total ? String.valueOf(end) : null));
+    }
+
+    private static GenerateReleaseNotesMojo cloudMojo(int maxIssues) {
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+        mojo.setReleaseVersion("1.0");
+        mojo.setMaxIssues(maxIssues);
+        return mojo;
+    }
+
+    private File generateCloud(GenerateReleaseNotesMojo mojo) throws Exception {
+        File target = File.createTempFile("releaseNotes", ".txt");
+        target.deleteOnExit();
+        mojo.setJiraUser("me@example.com");
+        mojo.setJiraPersonalAccessToken("api-token");
+        mojo.setJiraURL("https://example.atlassian.net/browse/KEY");
+        mojo.setJiraProjectKey("KEY");
+        mojo.setJqlTemplate("project = ''{0}'' AND fixVersion = ''{1}''");
+        mojo.setFormat("PlainTextGenerator");
+        mojo.setTargetFile(target);
+        mojo.setJiraRestClient(client);
+        mojo.execute();
+        return target;
+    }
+
+    @Test
+    public void cloudSearchFollowsPageTokens() throws Exception {
+        serveCloudIssues(230, 50);
+
+        assertThat(issueLines(generateCloud(cloudMojo(500))), is(230L));
+        verify(searchClient, never()).searchJql(anyString(), anyInt(), anyInt(), isNull());
+    }
+
+    @Test
+    public void cloudSearchStopsAtMaxIssues() throws Exception {
+        serveCloudIssues(230, 50);
+
+        assertThat(issueLines(generateCloud(cloudMojo(75))), is(75L));
+    }
+
+    @Test
+    public void removedClassicSearchExplainsJiraDeployment() throws Exception {
+        when(searchClient.searchJql(anyString(), anyInt(), anyInt(), isNull()))
+                .thenThrow(new RestClientException(new RuntimeException("The requested API has been removed. "
+                        + "Please migrate to the /rest/api/3/search/jql API."), 410));
+
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+        mojo.setReleaseVersion("1.0");
+        try {
+            generate(mojo); // custom-domain URL: auto detection says Server
+            fail("Expected the build to fail");
+        } catch (MojoFailureException e) {
+            assertThat(e.getMessage(), containsString("<jiraDeployment>cloud</jiraDeployment>"));
+        }
+    }
+
+    @Test
+    public void detectsJiraCloudHosts() {
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+
+        mojo.setJiraURL("https://example.atlassian.net/browse/KEY");
+        assertTrue(mojo.isJiraCloud());
+        mojo.setJiraURL("https://legacy.jira.com");
+        assertTrue(mojo.isJiraCloud());
+        mojo.setJiraURL("https://jira.example.com/browse/KEY");
+        assertFalse(mojo.isJiraCloud());
+
+        mojo.setJiraDeployment("cloud");
+        assertTrue(mojo.isJiraCloud());
+        mojo.setJiraURL("https://example.atlassian.net");
+        mojo.setJiraDeployment("server");
+        assertFalse(mojo.isJiraCloud());
     }
 
     // --- formatting -----------------------------------------------------------------------------

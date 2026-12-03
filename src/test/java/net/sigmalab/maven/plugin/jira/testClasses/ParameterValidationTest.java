@@ -364,6 +364,27 @@ public class ParameterValidationTest {
     }
     
     /**
+     * Test that an unknown jiraDeployment value is rejected
+     */
+    @Test
+    public void testUnknownJiraDeployment() {
+        TestAbstractJiraMojo mojo = new TestAbstractJiraMojo();
+        mojo.setJiraUser("user");
+        mojo.setJiraPassword("password");
+        mojo.setJiraURL("https://jira.example.com");
+        mojo.setJiraProjectKey("TEST");
+        mojo.setJiraDeployment("on-prem");
+        mojo.setJiraRestClient(mockJiraRestClient);
+
+        try {
+            mojo.testValidateParameters();
+            fail("Expected MojoExecutionException for an unknown jiraDeployment");
+        } catch (Exception e) {
+            assertMojoExecutionExceptionWithMessage(e, "Unknown jiraDeployment 'on-prem'");
+        }
+    }
+
+    /**
      * Test that validation fails when finalName is required but not provided in CreateNewVersionMojo
      */
     @Test(expected = MojoFailureException.class)
