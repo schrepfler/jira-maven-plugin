@@ -16,7 +16,8 @@ This Maven plugin allows the manipulation of Atlassian Jira project fixVersions 
 | 0.9.7  | 8+  | 3.x | 5.2.x | Last 0.9 release on Maven Central |
 
 The Java requirement comes from the Atlassian Jira REST client, which runs inside the Maven JVM.
-Authentication options, settings.xml credentials and validation rules are described in
-[PARAMETER_VALIDATION.md](PARAMETER_VALIDATION.md).
+**Documentation: <https://schrepfler.github.io/jira-maven-plugin/>**: usage, authentication (Jira Cloud and
+Data Center), release notes, use with the Maven Release Plugin, and a reference page for every goal. It is built
+from `src/site` and the goals' Javadoc with `./mvnw site`, and published with each release.
 
-**_The documentation for the plugin is in the [project wiki](https://github.com/schrepfler/jira-maven-plugin/wiki)._**
+Parameter validation rules are listed in [PARAMETER_VALIDATION.md](PARAMETER_VALIDATION.md).

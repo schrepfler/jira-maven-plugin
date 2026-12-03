@@ -1,0 +1,46 @@
+#set($h1 = '#')
+#set($h2 = '##')
+$h1 Jira Maven Plugin
+
+Keeps the fix versions of a Jira project in step with your Maven builds, and writes release notes from Jira:
+
+| Goal | What it does |
+|------|--------------|
+| [`create-new-jira-version`](create-new-jira-version-mojo.html) | Creates the development version (without `-SNAPSHOT`) in the Jira project, unless it already exists. |
+| [`release-jira-version`](release-jira-version-mojo.html) | Marks the version as released, with today's date. |
+| [`generate-release-notes`](generate-release-notes-mojo.html) | Writes the issues fixed in a version as plain text, Markdown or HTML. |
+
+It works with Jira Cloud and with Jira Server / Data Center, using the
+[Atlassian Jira REST Java client](https://bitbucket.org/atlassian/jira-rest-java-client).
+
+$h2 Quick start
+
+```xml
+<plugin>
+  <groupId>${project.groupId}</groupId>
+  <artifactId>${project.artifactId}</artifactId>
+  <version>${project.version}</version>
+  <configuration>
+    <jiraURL>https://example.atlassian.net/browse/KEY</jiraURL>
+    <settingsKey>jira</settingsKey>  <!-- credentials: a <server> in settings.xml -->
+  </configuration>
+</plugin>
+```
+
+```shell
+mvn jira:generate-release-notes -Djira.releaseNotes.groupBy=type
+```
+
+Then read [Usage](usage.html), [Authentication](authentication.html) and [Release notes](release-notes.html),
+or the reference for each [goal](plugin-info.html).
+
+$h2 Versions
+
+| Plugin | Java (to run Maven) | Maven | Jira REST client |
+|--------|---------------------|-------|------------------|
+| 0.11.x | 25+ | 3.9.5+ (Maven 4 tested) | 8.x |
+| 0.10.x | 21+ | 3.9.5+ (Maven 4 tested) | 7.x |
+| 0.9.7 | 8+ | 3.x | 5.x |
+
+0.10.0 does not work (no goal can be loaded): use 0.10.1 or later. Changes in each release are listed in the
+[GitHub releases](https://github.com/schrepfler/jira-maven-plugin/releases).

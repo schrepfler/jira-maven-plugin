@@ -1,0 +1,93 @@
+#set($h1 = '#')
+#set($h2 = '##')
+#set($h3 = '###')
+$h1 Usage
+
+$h2 Declaring the plugin
+
+```xml
+<build>
+  <pluginManagement>
+    <plugins>
+      <plugin>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>${project.artifactId}</artifactId>
+        <version>${project.version}</version>
+      </plugin>
+    </plugins>
+  </pluginManagement>
+
+  <plugins>
+    <plugin>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>${project.artifactId}</artifactId>
+      <configuration>
+        <settingsKey>jira</settingsKey>
+      </configuration>
+      <executions>
+        <execution>
+          <phase>deploy</phase>
+          <goals>
+            <goal>release-jira-version</goal>
+            <goal>generate-release-notes</goal>
+          </goals>
+        </execution>
+      </executions>
+    </plugin>
+  </plugins>
+</build>
+```
+
+The goals can also be run directly, such as `mvn jira:create-new-jira-version`.
+
+$h2 Pointing at Jira
+
+`jiraURL` defaults to the URL in your POM's `<issueManagement>`:
+
+```xml
+<issueManagement>
+  <system>Jira</system>
+  <url>https://jira.example.com/browse/KEY</url>
+</issueManagement>
+```
+
+It can be the site root, or a link to the project, from which the project key is taken when `jiraProjectKey` is not set:
+
+| Link | Example |
+|------|---------|
+| Site root (with any context path) | `https://jira.example.com`, `https://example.com/jira` |
+| Issue browser | `https://jira.example.com/browse/KEY` |
+| Server / Data Center project page | `https://jira.example.com/projects/KEY/summary` |
+| Jira Cloud project page | `https://example.atlassian.net/jira/software/projects/KEY/boards/1` |
+
+$h3 Jira Cloud
+
+Jira Cloud has removed the classic issue search, so `generate-release-notes` needs to know when it talks to Cloud.
+`jiraDeployment` (`-Djira.deployment`) decides:
+
+| Value | Meaning |
+|-------|---------|
+| `auto` (default) | Jira Cloud for `*.atlassian.net` and `*.jira.com` hosts, otherwise Server / Data Center |
+| `cloud` | Jira Cloud, for example on a custom domain |
+| `server` | Jira Server / Data Center |
+
+A Cloud site on a custom domain that is not marked `cloud` fails with a message saying so.
+
+$h2 Common parameters
+
+| Parameter | Property | Description |
+|-----------|----------|-------------|
+| `jiraURL` | | Jira site or project link; defaults to `${project.issueManagement.url}` |
+| `jiraProjectKey` | | Project key; taken from `jiraURL` when not set |
+| `jiraDeployment` | `jira.deployment` | `auto`, `cloud` or `server` |
+| `settingsKey` | | Id of the `<server>` in `settings.xml` holding the credentials; defaults to the `jiraURL` |
+| `jiraUsername`, `jiraPassword`, `jiraPersonalAccessToken` | | Credentials, see [Authentication](authentication.html) |
+| `skip` | `jira.skip` | Skips the goal without contacting Jira |
+
+Every goal's parameters are listed in its [reference page](plugin-info.html).
+
+$h2 Failures
+
+Errors from Jira fail the build, with the HTTP status and a hint for the common cases: 401 (check the credentials),
+403 (the user lacks permission on the project) and 404 (unknown project or version). Missing or contradictory
+parameters fail before Jira is contacted.
