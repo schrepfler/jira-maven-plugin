@@ -21,3 +21,22 @@ updates:
   - dependency-name: com.atlassian.jira:jira-rest-java-client-core
     versions:
     - ">= 8"
+
+# GitHub Actions used by the workflows, on both lines; one grouped PR per branch.
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: weekly
+  target-branch: "develop"
+  groups:
+    actions:
+      patterns: ["*"]
+
+- package-ecosystem: github-actions
+  directory: "/"
+  schedule:
+    interval: weekly
+  target-branch: "support/0.10.x"
+  groups:
+    actions:
+      patterns: ["*"]

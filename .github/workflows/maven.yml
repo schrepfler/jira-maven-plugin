@@ -27,6 +27,8 @@ jobs:
         include:
           - maven: '3.9.5'      # the plugin's minimum
             experimental: false
+          - maven: '3.10.2'     # newest Maven 3
+            experimental: false
           - maven: '4.0.0-rc-7'
             experimental: true
 
