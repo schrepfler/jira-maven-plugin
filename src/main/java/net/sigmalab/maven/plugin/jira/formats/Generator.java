@@ -1,5 +1,7 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
+import net.sigmalab.maven.plugin.jira.JiraUrl;
+
 import java.io.PrintWriter;
 
 import com.atlassian.jira.rest.client.api.IssueRestClient;
@@ -76,17 +78,7 @@ public abstract class Generator {
     }
     
     protected String computeIssueUrl(Issue i) {
-        // Use the jiraUrl as the basis for the URL of the issue passed to the method.
-        // Do this by stripping back the URL to just .../browse/ ending and then append
-        // the issue key.
-        int position = jiraUrl.lastIndexOf("/browse/");
-        
-        // If we haven't found /browse/ in the Jira URL then just return the issue key.
-        if ( position < 0 ) {
-            return i.getKey();
-        }
-        
-        // Otherwise return the issue key appended to the substring of the Jira URL.
-        return jiraUrl.substring(0, position) + "/browse/" + i.getKey();
+        // The Jira URL may be the site root or any project link (/browse/KEY, /projects/KEY, ...).
+        return JiraUrl.parse(jiraUrl).issueUrl(i.getKey());
     }
 }

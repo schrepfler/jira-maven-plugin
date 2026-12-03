@@ -43,7 +43,6 @@ import javax.inject.Inject;
  */
 public abstract class AbstractJiraMojo extends AbstractMojo {
 
-    private static final String JIRA_ISSUE_URL_PREFIX = "/browse/";
 
     private static final String SCOPE_SESSION = "session";
 
@@ -154,12 +153,8 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
          * for the project.
          */
         if ( getJiraProjectKey() == null ) {
-            int idx = jiraURL != null ? jiraURL.lastIndexOf(JIRA_ISSUE_URL_PREFIX) : -1;
-            if (idx >= 0 && jiraURL.length() > idx + JIRA_ISSUE_URL_PREFIX.length()) {
-                String derivedKey = jiraURL.substring(idx + JIRA_ISSUE_URL_PREFIX.length()).replaceAll("/", "");
-                if (!derivedKey.trim().isEmpty()) {
-                    setJiraProjectKey(derivedKey);
-                }
+            if ( !isBlank(jiraURL) ) {
+                JiraUrl.parse(jiraURL).projectKey().ifPresent(this::setJiraProjectKey);
             }
             // If not set, leave as null so validation will fail
         }
@@ -355,21 +350,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     }
 
     private URI computeRootURI(String url) throws URISyntaxException {
-        /*
-         *  Test whether the JIRA_ISSUE_URL_PREFIX is missing from the specified URL
-         *  in which case just return the URL we've been passed.
-         */
-        if ( url.lastIndexOf(JIRA_ISSUE_URL_PREFIX) < 0 ) {
-            return new URI(url);
-        }
-        else {
-            /*
-             * Otherwise, compute the part of the URL in front of the prefix and return that.
-             */
-            String rootURL = url.substring(0, Math.min(url.length(), url.lastIndexOf(JIRA_ISSUE_URL_PREFIX)));
-        
-            return new URI(rootURL);
-        }
+        return new URI(JiraUrl.parse(url).root());
     }
 
     public abstract void doExecute(JiraRestClient restClient) throws MojoFailureException;
