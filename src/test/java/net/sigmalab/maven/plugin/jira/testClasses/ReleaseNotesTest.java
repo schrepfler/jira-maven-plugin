@@ -136,6 +136,31 @@ public class ReleaseNotesTest {
         assertThat(jql.get(), is("project = 'KEY' AND fixVersion = '2.3.0'"));
     }
 
+    @Test
+    public void defaultTargetFileMatchesTheFormat() throws Exception {
+        AtomicReference<String> jql = new AtomicReference<>();
+        serveIssues(1, 50, jql);
+        File outputDirectory = Files.createTempDirectory("notes").toFile();
+
+        for ( String[] formatAndFile : new String[][] { { "PlainTextGenerator", "releaseNotes.txt" },
+                { "MarkDownGenerator", "releaseNotes.md" }, { "HtmlGenerator", "releaseNotes.html" } } ) {
+            GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+            mojo.setJiraUser("user");
+            mojo.setJiraPassword("password");
+            mojo.setJiraURL(URL);
+            mojo.setJiraProjectKey("KEY");
+            mojo.setReleaseVersion("1.0");
+            mojo.setJqlTemplate("project = ''{0}'' AND fixVersion = ''{1}''");
+            mojo.setFormat(formatAndFile[0]);
+            mojo.setOutputDirectory(outputDirectory);
+            mojo.setJiraRestClient(client);
+
+            mojo.execute();
+
+            assertThat(formatAndFile[1], new File(outputDirectory, formatAndFile[1]).isFile(), is(true));
+        }
+    }
+
     // --- formatting -----------------------------------------------------------------------------
 
     private static String render(Generator generator) {

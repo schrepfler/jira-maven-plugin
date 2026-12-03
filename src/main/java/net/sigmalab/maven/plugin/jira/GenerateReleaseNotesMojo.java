@@ -57,10 +57,17 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     String releaseVersion;
 
     /**
-     * Target file
+     * Target file. Defaults to {@code releaseNotes.<ext>} in the build directory, with the extension
+     * matching the format: {@code .txt}, {@code .md} or {@code .html} ({@code .txt} for custom formats).
      */
-    @Parameter(defaultValue = "${project.build.directory}/releaseNotes.txt")
+    @Parameter
     File targetFile;
+
+    /**
+     * Directory for the default target file.
+     */
+    @Parameter(defaultValue = "${project.build.directory}", readonly = true)
+    File outputDirectory;
 
     /**
      * Text to be appended BEFORE all issues details.
@@ -103,14 +110,25 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
             throw new MojoFailureException("Maximum number of issues must be greater than zero. Please set a valid maxIssues parameter.");
         }
         
-        // Validate targetFile
-        if (targetFile == null) {
-            throw new MojoFailureException("Target file is required. Please set targetFile parameter.");
-        }
-        
         // Validate format
         if (format == null || format.trim().isEmpty()) {
             throw new MojoFailureException("Format is required. Please set format parameter.");
+        }
+
+        // Validate targetFile, defaulting it from the build directory and the format
+        if (targetFile == null) {
+            if (outputDirectory == null) {
+                throw new MojoFailureException("Target file is required. Please set targetFile parameter.");
+            }
+            targetFile = new File(outputDirectory, "releaseNotes." + defaultExtension(format));
+        }
+    }
+
+    static String defaultExtension(String format) {
+        switch ( format ) {
+            case "MarkDownGenerator": return "md";
+            case "HtmlGenerator":     return "html";
+            default:                  return "txt";
         }
     }
 
@@ -186,6 +204,10 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         }
 
         validateOutputFile(targetFile);
+        File parent = targetFile.getAbsoluteFile().getParentFile();
+        if ( parent != null && !parent.isDirectory() && !parent.mkdirs() ) {
+            throw new IOException("Could not create directory " + parent);
+        }
         
         try ( OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(targetFile, false), "UTF8");
                 PrintWriter ps = new PrintWriter(writer) ) {
@@ -293,6 +315,10 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         return format;
     }
     
+    public void setOutputDirectory(File outputDirectory) {
+        this.outputDirectory = outputDirectory;
+    }
+
     public void setFormat(String format) {
         this.format = format;
         

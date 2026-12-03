@@ -1,5 +1,6 @@
 version: 2
 updates:
+# 0.11.x line: Java 25, Atlassian Jira REST client 8.x
 - package-ecosystem: maven
   directory: "/"
   schedule:
@@ -7,7 +8,16 @@ updates:
     time: "04:00"
   target-branch: "develop"
   open-pull-requests-limit: 10
+
+# 0.10.x maintenance line: Java 21, Atlassian Jira REST client 7.x.
+# Client 8.x needs Java 25, so it must not be proposed here.
+- package-ecosystem: maven
+  directory: "/"
+  schedule:
+    interval: weekly
+  target-branch: "support/0.10.x"
+  open-pull-requests-limit: 5
   ignore:
-  - dependency-name: org.mockito:mockito-core
+  - dependency-name: com.atlassian.jira:jira-rest-java-client-core
     versions:
-    - 5.x.x
+    - ">= 8"

@@ -86,7 +86,7 @@ All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no othe
 | `releaseVersion` | Not null or empty | "Release version is required. Please set releaseVersion parameter." |
 | `jqlTemplate` | Not null or empty | "JQL template is required. Please set jqlTemplate parameter." |
 | `maxIssues` | Greater than zero | "Maximum number of issues must be greater than zero. Please set a valid maxIssues parameter." |
-| `targetFile` | Not null | "Target file is required. Please set targetFile parameter." |
+| `targetFile` | Defaults to `releaseNotes.txt`, `.md` or `.html` (matching `format`) in the build directory | "Target file is required. Please set targetFile parameter." |
 | `format` | Not null or empty | "Format is required. Please set format parameter." |
 | Output file | Checks if target file is a directory | "Target release note filename already exists and is a directory" |
 
