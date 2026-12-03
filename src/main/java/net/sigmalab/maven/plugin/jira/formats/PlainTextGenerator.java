@@ -1,12 +1,10 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
-import static java.text.MessageFormat.format;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 
 public class PlainTextGenerator extends Generator {
-    static final String ISSUETEMPLATE = "[{0}]\t{1}";
     static final String HORIZONTAL_RULE = "==============================";
 
     
@@ -20,13 +18,25 @@ public class PlainTextGenerator extends Generator {
     }
 
     @Override
+    public String addGroupHeading(String group) {
+        return group + "\n" + "-".repeat(group.length());
+    }
+
+    @Override
     public String addHorizontalRule() {
         return HORIZONTAL_RULE;
     }
 
     @Override
     public String addRow(Issue i) {
-        return format(ISSUETEMPLATE, i.getKey(), summaryOf(i));
+        StringBuilder row = new StringBuilder();
+        for ( IssueColumns.Column column : getColumns() ) {
+            if ( row.length() > 0 ) {
+                row.append('\t');
+            }
+            row.append(column.isKey() ? "[" + i.getKey() + "]" : column.text(i).replaceAll("\\R", " "));
+        }
+        return row.toString();
     }
 
     @Override
@@ -47,7 +57,14 @@ public class PlainTextGenerator extends Generator {
     @Override
     public String addTableHeader() {
         // Explicitly placing a newline at the end of the string.
-        return "ISSUE KEY\tSUMMARY" + System.getProperty("line.separator");
+        StringBuilder titles = new StringBuilder();
+        for ( IssueColumns.Column column : getColumns() ) {
+            if ( titles.length() > 0 ) {
+                titles.append('\t');
+            }
+            titles.append(column.isKey() ? "ISSUE KEY" : column.title(getIssues()).toUpperCase(java.util.Locale.ROOT));
+        }
+        return titles + System.getProperty("line.separator");
     }
 
     @Override

@@ -25,6 +25,7 @@ import com.atlassian.jira.rest.client.api.domain.Issue;
 import com.atlassian.jira.rest.client.api.domain.SearchResult;
 
 import net.sigmalab.maven.plugin.jira.formats.Generator;
+import net.sigmalab.maven.plugin.jira.formats.IssueColumns;
 
 /**
  * Goal that generates release notes based on a version in a JIRA project.
@@ -99,6 +100,24 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     String format;
 
     /**
+     * The issue fields shown for each issue by the built-in formats, in order. Built-in columns: key,
+     * summary, type, status, priority, resolution, assignee, reporter, components, labels, fixVersions,
+     * created, updated, due; any custom field by id, such as customfield_10010. Defaults to key, summary.
+     * <p>
+     * On the command line: {@code -Djira.releaseNotes.columns=key,type,summary}.
+     */
+    @Parameter(property = "jira.releaseNotes.columns")
+    List<String> columns;
+
+    /**
+     * Groups issues into one section per value of this column, such as {@code type} for Bugs, Stories,
+     * Tasks... Sections appear in the order their first issue is found. Any column name may be used;
+     * not set (or {@code none}) means no grouping.
+     */
+    @Parameter(property = "jira.releaseNotes.groupBy")
+    String groupBy;
+
+    /**
      * Validates the specific parameters for this mojo
      * 
      * @throws MojoFailureException if validation fails
@@ -122,6 +141,16 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         // Validate format
         if (format == null || format.trim().isEmpty()) {
             throw new MojoFailureException("Format is required. Please set format parameter.");
+        }
+
+        // Validate columns and groupBy, so a typo fails before Jira is contacted
+        try {
+            IssueColumns.parse(columns);
+            if ( groupBy != null && !groupBy.trim().isEmpty() && !"none".equalsIgnoreCase(groupBy.trim()) ) {
+                IssueColumns.parse(java.util.Collections.singletonList(groupBy));
+            }
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException(e.getMessage(), e);
         }
 
         // Validate targetFile, defaulting it from the build directory and the format
@@ -307,6 +336,8 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
                 throw new IOException(msg);
             }
 
+            generator.setColumns(columns);
+            generator.setGroupBy(groupBy);
             generator.output(ps);
             getLog().info("Release notes generated.");
         }
@@ -384,5 +415,12 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     public void setFormat(String format) {
         this.format = format;
         
+    }
+    public void setColumns(List<String> columns) {
+        this.columns = columns;
+    }
+
+    public void setGroupBy(String groupBy) {
+        this.groupBy = groupBy;
     }
 }

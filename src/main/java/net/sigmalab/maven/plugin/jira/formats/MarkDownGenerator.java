@@ -1,12 +1,10 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
-import static java.text.MessageFormat.format;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 
 public class MarkDownGenerator extends Generator {
-    static final String ISSUETEMPLATE = "| [{0}]({1}) | {2} |";
     static final String HORIZONTAL_RULE = "---";
     
     public MarkDownGenerator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
@@ -20,7 +18,12 @@ public class MarkDownGenerator extends Generator {
 
     @Override
     public String addRow(Issue i) {
-        return format(ISSUETEMPLATE, i.getKey(), this.computeIssueUrl(i), escapeCell(summaryOf(i)));
+        StringBuilder row = new StringBuilder("|");
+        for ( IssueColumns.Column column : getColumns() ) {
+            String cell = column.isKey() ? "[" + i.getKey() + "](" + this.computeIssueUrl(i) + ")" : escapeCell(column.text(i));
+            row.append(' ').append(cell).append(" |");
+        }
+        return row.toString();
     }
 
     /** Keeps a summary inside its table cell: escapes '|' and folds line breaks into spaces. */
@@ -44,14 +47,26 @@ public class MarkDownGenerator extends Generator {
     }
 
     @Override
+    public String addGroupHeading(String group) {
+        // A blank line ends the previous table and separates the heading from the next one.
+        return "### " + escapeCell(group) + "\n";
+    }
+
+    @Override
     public String addHorizontalRule() {
         return HORIZONTAL_RULE;
     }
 
     @Override
     public String addTableHeader() {
-        return "| ISSUE KEY | SUMMARY |\n" + 
-               "|-----------|---------|\n";
+        StringBuilder titles = new StringBuilder("|");
+        StringBuilder rule = new StringBuilder("|");
+        for ( IssueColumns.Column column : getColumns() ) {
+            String title = column.isKey() ? "ISSUE KEY" : escapeCell(column.title(getIssues())).toUpperCase(java.util.Locale.ROOT);
+            titles.append(' ').append(title).append(" |");
+            rule.append("-".repeat(title.length() + 2)).append('|');
+        }
+        return titles + "\n" + rule + "\n";
     }
 
     @Override

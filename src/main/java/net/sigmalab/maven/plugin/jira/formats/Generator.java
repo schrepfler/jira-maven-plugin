@@ -3,10 +3,16 @@ package net.sigmalab.maven.plugin.jira.formats;
 import net.sigmalab.maven.plugin.jira.JiraUrl;
 
 import java.io.PrintWriter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 import com.atlassian.jira.rest.client.api.IssueRestClient;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
+
+import net.sigmalab.maven.plugin.jira.formats.IssueColumns.Column;
 
 public abstract class Generator {
     private JiraRestClient restClient;
@@ -15,6 +21,8 @@ public abstract class Generator {
     private String jiraUrl;
     private String beforeText;
     private String afterText;
+    private List<Column> columns = IssueColumns.parse(null);
+    private Column groupBy;
     
     public Generator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
         this.restClient = r;
@@ -43,13 +51,19 @@ public abstract class Generator {
             ps.println(this.addHorizontalRule());
         }
         
-        // Deliberately *not* using println() on the table header and footer as
-        // this may sometimes be empty.
-        ps.print(this.addTableHeader());
-        for ( Issue issue : issues ) {
-            ps.println(addRow(issue));
+        if ( groupBy == null ) {
+            printTable(ps, issues);
+        } else {
+            boolean first = true;
+            for ( Map.Entry<String, List<Issue>> group : groups().entrySet() ) {
+                if ( !first ) {
+                    ps.println();
+                }
+                first = false;
+                ps.println(addGroupHeading(group.getKey()));
+                printTable(ps, group.getValue());
+            }
         }
-        ps.print(this.addTableFooter());
         
         // Only print the afterText if it's been specified (blank counts as not specified).
         if ( hasText(this.getAfterText()) ) {
@@ -58,6 +72,71 @@ public abstract class Generator {
         }
         
         ps.print(this.addFooter());
+    }
+
+    private void printTable(PrintWriter ps, Iterable<Issue> rows) {
+        // Deliberately *not* using println() on the table header and footer as
+        // this may sometimes be empty.
+        ps.print(this.addTableHeader());
+        if ( rows != null ) {
+            for ( Issue issue : rows ) {
+                ps.println(addRow(issue));
+            }
+        }
+        ps.print(this.addTableFooter());
+    }
+
+    /** Issues grouped by the {@link #setGroupBy(String) groupBy} column, in order of first appearance. */
+    private Map<String, List<Issue>> groups() {
+        Map<String, List<Issue>> groups = new LinkedHashMap<>();
+        if ( issues != null ) {
+            for ( Issue issue : issues ) {
+                String value = groupBy.text(issue);
+                groups.computeIfAbsent(value.isEmpty() ? NO_GROUP : value, k -> new ArrayList<>()).add(issue);
+            }
+        }
+        return groups;
+    }
+
+    /** The group name used for issues whose groupBy field is empty. */
+    public static final String NO_GROUP = "(none)";
+
+    /**
+     * The heading printed before each group's table when issues are grouped. Formats may override it;
+     * the default is the group name.
+     */
+    public String addGroupHeading(String group) {
+        return group;
+    }
+
+    /**
+     * Sets the columns the built-in formats show, by name (see {@link IssueColumns}).
+     * @throws IllegalArgumentException for an unknown column
+     */
+    public void setColumns(List<String> names) {
+        this.columns = IssueColumns.parse(names);
+    }
+
+    /**
+     * Groups issues by a column's value, such as {@code type}; null or blank for no grouping.
+     * @throws IllegalArgumentException for an unknown column
+     */
+    public void setGroupBy(String name) {
+        if ( name == null || name.trim().isEmpty() || "none".equalsIgnoreCase(name.trim()) ) {
+            this.groupBy = null;
+            return;
+        }
+        this.groupBy = IssueColumns.parse(java.util.Collections.singletonList(name)).get(0);
+    }
+
+    /** The configured columns, in order. */
+    protected List<Column> getColumns() {
+        return columns;
+    }
+
+    /** All issues in the release notes. */
+    protected Iterable<Issue> getIssues() {
+        return issues;
     }
 
     private static boolean hasText(String text) {

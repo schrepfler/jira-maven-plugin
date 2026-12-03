@@ -111,6 +111,38 @@ All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no othe
 | `targetFile` | Defaults to `releaseNotes.txt`, `.md` or `.html` (matching `format`) in the build directory | "Target file is required. Please set targetFile parameter." |
 | `format` | Not null or empty | "Format is required. Please set format parameter." |
 | Output file | Checks if target file is a directory | "Target release note filename already exists and is a directory" |
+| `columns` | Known column names or `customfield_NNNNN` | "Unknown release-notes column(s) [...]" |
+| `groupBy` | Same names as `columns`, or `none` | "Unknown release-notes column(s) [...]" |
+
+#### Columns and grouping
+
+`columns` (`-Djira.releaseNotes.columns=key,type,summary`) chooses the fields shown for each issue by the
+built-in formats, in order. The default is `key, summary`.
+
+| Column | Shows |
+|--------|-------|
+| `key` | Issue key, linked to the issue (Markdown, HTML) |
+| `summary`, `type`, `status`, `priority`, `resolution` | The field's name |
+| `assignee`, `reporter` | Display name |
+| `components`, `labels`, `fixVersions` | Comma-separated names |
+| `created`, `updated`, `due` | Date, `yyyy-MM-dd` |
+| `customfield_10010` | A custom field by id: option values and user names, comma-separated for lists. Its heading is the field's name in Jira. |
+
+`groupBy` (`-Djira.releaseNotes.groupBy=type`) splits the release notes into one section per value of a column,
+for example Bug, Story and Task. Sections appear in the order their first issue was found; issues with an
+empty value go under `(none)`.
+
+```xml
+<configuration>
+  <format>MarkDownGenerator</format>
+  <columns>
+    <column>key</column>
+    <column>summary</column>
+    <column>assignee</column>
+  </columns>
+  <groupBy>type</groupBy>
+</configuration>
+```
 
 ## Testing
 

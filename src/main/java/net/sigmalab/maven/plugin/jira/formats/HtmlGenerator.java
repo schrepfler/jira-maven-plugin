@@ -1,12 +1,10 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
-import static java.text.MessageFormat.format;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 
 public class HtmlGenerator extends Generator {
-    static final String ISSUETEMPLATE = "<td>[<a href=\"{0}\">{1}</a>]</td><td>{2}</td>";
     static final String HORIZONTAL_RULE = "<hr/>";
     
     public HtmlGenerator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
@@ -20,9 +18,16 @@ public class HtmlGenerator extends Generator {
     
     @Override
     public String addRow(Issue i) {
-        return "<tr>" + 
-               format(ISSUETEMPLATE, escape(this.computeIssueUrl(i)), escape(i.getKey()), escape(summaryOf(i))) +
-               "</tr>";       
+        StringBuilder row = new StringBuilder("<tr>");
+        for ( IssueColumns.Column column : getColumns() ) {
+            if ( column.isKey() ) {
+                row.append("<td>[<a href=\"").append(escape(this.computeIssueUrl(i))).append("\">")
+                   .append(escape(i.getKey())).append("</a>]</td>");
+            } else {
+                row.append("<td>").append(escape(column.text(i))).append("</td>");
+            }
+        }
+        return row.append("</tr>").toString();
     }
 
     /**
@@ -60,14 +65,23 @@ public class HtmlGenerator extends Generator {
     }
 
     @Override
+    public String addGroupHeading(String group) {
+        return "<h3>" + escape(group) + "</h3>";
+    }
+
+    @Override
     public String addHorizontalRule() {
         return HORIZONTAL_RULE;
     }
 
     @Override
     public String addTableHeader() {
+        StringBuilder titles = new StringBuilder("<tr>");
+        for ( IssueColumns.Column column : getColumns() ) {
+            titles.append("<th>").append(escape(column.title(getIssues()))).append("</th>");
+        }
         return "<table><thead>\n" + 
-               "<tr><th>Key</th><th>Summary</th></tr>\n" + 
+               titles.append("</tr>\n") + 
                "</thead>\n" +
                "<tbody>\n";
     }
