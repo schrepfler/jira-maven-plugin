@@ -20,7 +20,12 @@ public class MarkDownGenerator extends Generator {
 
     @Override
     public String addRow(Issue i) {
-        return format(ISSUETEMPLATE, i.getKey(), this.computeIssueUrl(i), i.getSummary());
+        return format(ISSUETEMPLATE, i.getKey(), this.computeIssueUrl(i), escapeCell(summaryOf(i)));
+    }
+
+    /** Keeps a summary inside its table cell: escapes '|' and folds line breaks into spaces. */
+    static String escapeCell(String text) {
+        return text.replace("\\", "\\\\").replace("|", "\\|").replaceAll("\\R", " ");
     }
 
     @Override

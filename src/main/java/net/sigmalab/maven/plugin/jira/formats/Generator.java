@@ -35,8 +35,8 @@ public abstract class Generator {
     public void output(PrintWriter ps) {
         ps.print(this.addHeader());
         
-        // Only print the beforeText if it's been specified.
-        if ( this.getBeforeText() != null ) {
+        // Only print the beforeText if it's been specified (blank counts as not specified).
+        if ( hasText(this.getBeforeText()) ) {
             ps.println(this.addBeforeText());
             ps.println(this.addHorizontalRule());
         }
@@ -49,13 +49,22 @@ public abstract class Generator {
         }
         ps.print(this.addTableFooter());
         
-        // Only print the afterText if it's been specified.
-        if ( this.getAfterText() != null ) {
+        // Only print the afterText if it's been specified (blank counts as not specified).
+        if ( hasText(this.getAfterText()) ) {
             ps.println(this.addHorizontalRule());
             ps.println(this.addAfterText());
         }
         
         ps.print(this.addFooter());
+    }
+
+    private static boolean hasText(String text) {
+        return text != null && !text.trim().isEmpty();
+    }
+
+    /** The issue summary, or an empty string when the issue has none. */
+    protected static String summaryOf(Issue i) {
+        return i.getSummary() != null ? i.getSummary() : "";
     }
 
     public String getBeforeText() {

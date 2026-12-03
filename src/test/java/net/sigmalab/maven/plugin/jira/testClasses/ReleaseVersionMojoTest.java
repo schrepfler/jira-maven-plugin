@@ -100,6 +100,13 @@ public class ReleaseVersionMojoTest {
 	}
 
 	@Test
+	public void testExecuteWithSnapshotVersionReleasesMatchingJiraVersion() throws Exception {
+		jiraVersionMojo.setReleaseVersion("3.0-SNAPSHOT");
+
+		jiraVersionMojo.execute();
+	}
+
+	@Test
 	public void testExecuteWithReleaseVersion() {
 		try {
 			jiraVersionMojo.setReleaseVersion("3.0");

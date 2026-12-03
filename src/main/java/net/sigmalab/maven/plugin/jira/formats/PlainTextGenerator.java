@@ -26,7 +26,7 @@ public class PlainTextGenerator extends Generator {
 
     @Override
     public String addRow(Issue i) {
-        return format(ISSUETEMPLATE, i.getKey(), i.getSummary());
+        return format(ISSUETEMPLATE, i.getKey(), summaryOf(i));
     }
 
     @Override

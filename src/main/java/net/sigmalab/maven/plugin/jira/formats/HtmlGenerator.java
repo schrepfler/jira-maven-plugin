@@ -21,8 +21,27 @@ public class HtmlGenerator extends Generator {
     @Override
     public String addRow(Issue i) {
         return "<tr>" + 
-               format(ISSUETEMPLATE, this.computeIssueUrl(i), i.getKey(), i.getSummary()) +
+               format(ISSUETEMPLATE, escape(this.computeIssueUrl(i)), escape(i.getKey()), escape(summaryOf(i))) +
                "</tr>";       
+    }
+
+    /**
+     * Escapes text taken from Jira for use in HTML content and attribute values. beforeText and
+     * afterText are not escaped: they come from the build configuration and may contain markup.
+     */
+    static String escape(String text) {
+        StringBuilder sb = new StringBuilder(text.length());
+        for ( char c : text.toCharArray() ) {
+            switch ( c ) {
+                case '&': sb.append("&amp;"); break;
+                case '<': sb.append("&lt;"); break;
+                case '>': sb.append("&gt;"); break;
+                case '"': sb.append("&quot;"); break;
+                case '\'': sb.append("&#39;"); break;
+                default: sb.append(c);
+            }
+        }
+        return sb.toString();
     }
 
     @Override
