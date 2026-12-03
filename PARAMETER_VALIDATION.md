@@ -18,6 +18,28 @@ The following parameters are validated in all Mojos through the `AbstractJiraMoj
 | `jiraPassword` | Not null or empty when no personal access token is provided | "JIRA Password is required when no Personal Access Token is provided" |
 | `jiraPersonalAccessToken` | Not used together with a password | "Both password and Personal Access Token provided. Please use only one authentication method" |
 
+### Jira URL and deployment
+
+`jiraURL` can be the site root (`https://jira.example.com`, or with a context path such as `https://example.com/jira`) or a link to the project. The project key is taken from the link when `jiraProjectKey` is not set:
+
+| Link | Example |
+|------|---------|
+| Issue browser | `https://jira.example.com/browse/KEY` |
+| Server / Data Center project page | `https://jira.example.com/projects/KEY/summary` |
+| Jira Cloud project page | `https://example.atlassian.net/jira/software/projects/KEY/boards/1` |
+
+Issue links in release notes always point to `<site root>/browse/<issue key>`.
+
+`jiraDeployment` (`-Djira.deployment`) selects the search API used by `generate-release-notes`. Jira Cloud has removed the classic search endpoint:
+
+| Value | Meaning |
+|-------|---------|
+| `auto` (default) | Jira Cloud for `*.atlassian.net` and `*.jira.com` hosts, otherwise Server / Data Center |
+| `cloud` | Jira Cloud, e.g. on a custom domain |
+| `server` | Jira Server / Data Center |
+
+An unknown value fails validation.
+
 ## Authentication
 
 The plugin picks the authentication scheme from the credentials it is given:

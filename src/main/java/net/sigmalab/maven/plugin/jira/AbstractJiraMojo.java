@@ -21,10 +21,13 @@ import org.apache.maven.settings.crypto.DefaultSettingsDecryptionRequest;
 import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 
+import com.atlassian.jira.rest.client.api.AuthenticationHandler;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.JiraRestClientFactory;
 import com.atlassian.jira.rest.client.api.RestClientException;
-import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClientFactory;
+import com.atlassian.jira.rest.client.auth.BasicHttpAuthenticationHandler;
+import com.atlassian.jira.rest.client.internal.async.AsynchronousHttpClientFactory;
+import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClient;
+import com.atlassian.jira.rest.client.internal.async.DisposableHttpClient;
 
 import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
@@ -40,7 +43,6 @@ import javax.inject.Inject;
  */
 public abstract class AbstractJiraMojo extends AbstractMojo {
 
-    private static final String JIRA_ISSUE_URL_PREFIX = "/browse/";
 
     private static final String SCOPE_SESSION = "session";
 
@@ -104,6 +106,17 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     private String jiraProjectKey;
 
     /**
+     * Which Jira deployment {@link #jiraURL} points at, which decides the search API:
+     * <ul>
+     * <li>auto (the default): Jira Cloud for *.atlassian.net and *.jira.com hosts, otherwise Server / Data Center;</li>
+     * <li>cloud: Jira Cloud, whose classic search endpoint has been removed (searches use /search/jql);</li>
+     * <li>server: Jira Server / Data Center.</li>
+     * </ul>
+     */
+    @Parameter(property = "jira.deployment", defaultValue = "auto")
+    protected String jiraDeployment;
+
+    /**
      * Returns if this plugin is enabled for this context
      * 
      */
@@ -140,12 +153,8 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
          * for the project.
          */
         if ( getJiraProjectKey() == null ) {
-            int idx = jiraURL != null ? jiraURL.lastIndexOf(JIRA_ISSUE_URL_PREFIX) : -1;
-            if (idx >= 0 && jiraURL.length() > idx + JIRA_ISSUE_URL_PREFIX.length()) {
-                String derivedKey = jiraURL.substring(idx + JIRA_ISSUE_URL_PREFIX.length()).replaceAll("/", "");
-                if (!derivedKey.trim().isEmpty()) {
-                    setJiraProjectKey(derivedKey);
-                }
+            if ( !isBlank(jiraURL) ) {
+                JiraUrl.parse(jiraURL).projectKey().ifPresent(this::setJiraProjectKey);
             }
             // If not set, leave as null so validation will fail
         }
@@ -200,6 +209,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         try {
             JiraCredentials credentials = JiraCredentials.of(jiraUsername, jiraPassword, jiraPersonalAccessToken);
             this.connectionConfig = JiraConnectionConfig.of(jiraURL, getJiraProjectKey(), credentials);
+            isJiraCloud(); // rejects an unknown jiraDeployment value
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new MojoExecutionException(e.getMessage(), e);
         }
@@ -266,18 +276,51 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     }
 
     private JiraRestClient createClient(JiraCredentials credentials) throws URISyntaxException {
-        final JiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
         URI rootURI = computeRootURI(jiraURL);
 
+        AuthenticationHandler authentication;
         if ( credentials.usesBearerToken() ) {
             getLog().debug("Authenticating with a bearer personal access token");
-            return factory.createWithAuthenticationHandler(rootURI,
-                    new BearerTokenAuthenticationHandler(credentials.getPersonalAccessToken().get()));
+            authentication = new BearerTokenAuthenticationHandler(credentials.getPersonalAccessToken().get());
+        } else {
+            String secret = credentials.getPersonalAccessToken().orElseGet(() -> credentials.getPassword().get());
+            getLog().debug("Authenticating with HTTP Basic authentication");
+            authentication = new BasicHttpAuthenticationHandler(credentials.getUsername().get(), secret);
         }
 
-        String secret = credentials.getPersonalAccessToken().orElseGet(() -> credentials.getPassword().get());
-        getLog().debug("Authenticating with HTTP Basic authentication");
-        return factory.createWithBasicHttpAuthentication(rootURI, credentials.getUsername().get(), secret);
+        boolean cloud = isJiraCloud();
+        getLog().debug("Jira deployment: " + (cloud ? "Cloud" : "Server / Data Center"));
+        DisposableHttpClient httpClient = new AsynchronousHttpClientFactory().createClient(rootURI, authentication);
+        return new AsynchronousJiraRestClient(rootURI, httpClient, cloud);
+    }
+
+    /**
+     * @return true when {@link #jiraDeployment} is cloud, or auto and the Jira URL is an Atlassian Cloud host.
+     * @throws IllegalArgumentException for an unknown jiraDeployment value
+     */
+    public boolean isJiraCloud() {
+        String deployment = isBlank(jiraDeployment) ? "auto" : jiraDeployment.trim().toLowerCase(java.util.Locale.ROOT);
+        switch ( deployment ) {
+            case "cloud":
+                return true;
+            case "server":
+            case "datacenter":
+                return false;
+            case "auto":
+                String host = jiraURL != null ? URI.create(jiraURL.trim()).getHost() : null;
+                if ( host == null ) {
+                    return false;
+                }
+                host = host.toLowerCase(java.util.Locale.ROOT);
+                return host.endsWith(".atlassian.net") || host.endsWith(".jira.com");
+            default:
+                throw new IllegalArgumentException("Unknown jiraDeployment '" + jiraDeployment
+                        + "'. Use auto, cloud or server.");
+        }
+    }
+
+    public void setJiraDeployment(String jiraDeployment) {
+        this.jiraDeployment = jiraDeployment;
     }
 
     private void closeClient() {
@@ -307,21 +350,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     }
 
     private URI computeRootURI(String url) throws URISyntaxException {
-        /*
-         *  Test whether the JIRA_ISSUE_URL_PREFIX is missing from the specified URL
-         *  in which case just return the URL we've been passed.
-         */
-        if ( url.lastIndexOf(JIRA_ISSUE_URL_PREFIX) < 0 ) {
-            return new URI(url);
-        }
-        else {
-            /*
-             * Otherwise, compute the part of the URL in front of the prefix and return that.
-             */
-            String rootURL = url.substring(0, Math.min(url.length(), url.lastIndexOf(JIRA_ISSUE_URL_PREFIX)));
-        
-            return new URI(rootURL);
-        }
+        return new URI(JiraUrl.parse(url).root());
     }
 
     public abstract void doExecute(JiraRestClient restClient) throws MojoFailureException;
