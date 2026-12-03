@@ -14,21 +14,53 @@ The following parameters are validated in all Mojos through the `AbstractJiraMoj
 |-----------|------------|---------------|
 | `jiraURL` | Not null or empty | "JIRA URL is required. Please set jiraURL parameter." |
 | `jiraProjectKey` | Not null or empty | "JIRA Project Key is required. Please set jiraProjectKey parameter." |
-| `jiraUsername` | Not null or empty | "JIRA Username is required. Please set jiraUsername parameter." |
-| `jiraPassword` | Not null or empty when PAT not provided | "JIRA Password is required when not using Personal Access Token. Please set jiraPassword parameter." |
-| `jiraPersonalAccessToken` | Not used together with password | "Both password and Personal Access Token provided. Use only one authentication method." |
+| `jiraUsername` | Required with a password; optional with a personal access token | "JIRA Username is required when authenticating with a password" |
+| `jiraPassword` | Not null or empty when no personal access token is provided | "JIRA Password is required when no Personal Access Token is provided" |
+| `jiraPersonalAccessToken` | Not used together with a password | "Both password and Personal Access Token provided. Please use only one authentication method" |
 
-## Authentication Validation
+## Authentication
 
-The plugin supports two authentication methods:
+The plugin picks the authentication scheme from the credentials it is given:
 
-1. **Username and Password**: Traditional basic authentication
-2. **Username and Personal Access Token (PAT)**: Token-based authentication
+| Credentials | Sent as | Use for |
+|-------------|---------|---------|
+| `jiraUsername` + `jiraPassword` | HTTP Basic | Jira Server / Data Center with a password |
+| `jiraUsername` + `jiraPersonalAccessToken` | HTTP Basic, token as password | Jira Cloud: account e-mail + [API token](https://id.atlassian.com/manage-profile/security/api-tokens) |
+| `jiraPersonalAccessToken` only | `Authorization: Bearer <token>` | Jira Data Center / Server personal access tokens |
 
 The validation ensures:
-- Only one authentication method is used at a time
-- Username is always provided, even when using PAT
-- Either password or PAT is provided
+- Only one secret is used: a password or a personal access token, not both
+- A password always comes with a username
+
+### Credentials in settings.xml
+
+Credentials can live in `~/.m2/settings.xml` instead of the POM. The server is looked up by `settingsKey`
+(default: the `jiraURL`). Values encrypted with `mvn --encrypt-password` are decrypted.
+
+```xml
+<server>
+  <id>my-jira</id>
+  <!-- optional with a token: leave out for a Data Center bearer token -->
+  <username>me@example.com</username>
+  <!-- either a password ... -->
+  <password>{encrypted-password}</password>
+  <!-- ... or a personal access token; it takes precedence over <password> -->
+  <configuration>
+    <jiraPersonalAccessToken>{encrypted-token}</jiraPersonalAccessToken>
+  </configuration>
+</server>
+```
+
+Values set in the POM or on the command line take precedence over settings.xml.
+
+### Errors from Jira
+
+A failed Jira request fails the build with the HTTP status and, for 401, 403 and 404, a hint
+(credentials, permissions, URL and project key).
+
+### Skipping
+
+All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no other parameter is needed then.
 
 ## Mojo-Specific Validation
 
