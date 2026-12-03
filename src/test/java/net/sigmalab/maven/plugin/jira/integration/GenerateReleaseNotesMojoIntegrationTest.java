@@ -7,11 +7,9 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.jira.rest.client.api.domain.Version;
 
@@ -19,14 +17,13 @@ import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 import net.sigmalab.maven.plugin.jira.GenerateReleaseNotesMojo;
 import net.sigmalab.maven.plugin.jira.ReleaseVersionMojo;
 
-@RunWith(JUnit4.class)
 public class GenerateReleaseNotesMojoIntegrationTest extends AbstractJiraIntegrationTest {
     
     private static final String TEST_VERSION_PREFIX = "IntegrationTest-Notes-";
     private String versionName;
     private File targetFile;
     
-    @Before
+    @BeforeEach
     public void createTestVersion() throws Exception {
         // Create a unique version name for this test
         versionName = TEST_VERSION_PREFIX + System.currentTimeMillis();
@@ -53,7 +50,7 @@ public class GenerateReleaseNotesMojoIntegrationTest extends AbstractJiraIntegra
         targetFile.deleteOnExit();
     }
     
-    @After
+    @AfterEach
     public void cleanupTestData() {
         cleanupTestVersions(TEST_VERSION_PREFIX);
         

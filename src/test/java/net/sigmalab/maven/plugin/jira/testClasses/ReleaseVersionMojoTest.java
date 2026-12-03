@@ -3,7 +3,7 @@ package net.sigmalab.maven.plugin.jira.testClasses;
 import static org.hamcrest.CoreMatchers.equalTo;
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.junit.Assert.fail;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 
 import java.net.URI;
@@ -12,10 +12,8 @@ import java.util.Arrays;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import java.time.LocalDate;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.atlassian.util.concurrent.Promise;
@@ -36,7 +34,6 @@ import net.sigmalab.maven.plugin.jira.ReleaseVersionMojo;
  * @author dgrierso
  * 
  */
-@RunWith(JUnit4.class)
 public class ReleaseVersionMojoTest {
     
     private static String TESTKEY = "TESTKEY";
@@ -58,7 +55,7 @@ public class ReleaseVersionMojoTest {
 	/**
 	 * @throws java.lang.Exception
 	 */
-	@Before
+	@BeforeEach
 	public void setUp() {
 		this.jiraVersionMojo = new ReleaseVersionMojo();
 		

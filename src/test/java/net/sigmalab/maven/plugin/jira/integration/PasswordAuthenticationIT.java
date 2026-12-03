@@ -1,15 +1,15 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
 
-import org.junit.After;
-import org.junit.Before;
-import org.junit.BeforeClass;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Project;
@@ -25,7 +25,6 @@ import java.net.URI;
  * Integration test that specifically tests password-based authentication.
  * This test will be skipped if JIRA_PASSWORD is not set.
  */
-@RunWith(JUnit4.class)
 public class PasswordAuthenticationIT {
     
     private static final String TEST_VERSION_PREFIX = "PasswordAuth-Test-";
@@ -38,21 +37,20 @@ public class PasswordAuthenticationIT {
     protected JiraRestClient jiraRestClient;
     protected Project jiraProject;
     
-    @BeforeClass
+    @BeforeAll
     public static void setupEnvironment() {
         // Load from system properties or environment variables
-        JIRA_URL = System.getProperty("jira.url", System.getenv("JIRA_URL"));
-        JIRA_USERNAME = System.getProperty("jira.username", System.getenv("JIRA_USERNAME"));
-        JIRA_PASSWORD = System.getProperty("jira.password", System.getenv("JIRA_PASSWORD"));
-        JIRA_PROJECT_KEY = System.getProperty("jira.projectKey", System.getenv("JIRA_PROJECT_KEY"));
+        JIRA_URL = LiveJiraSettings.setting("jira.url", "JIRA_URL");
+        JIRA_USERNAME = LiveJiraSettings.setting("jira.username", "JIRA_USERNAME");
+        JIRA_PASSWORD = LiveJiraSettings.setting("jira.password", "JIRA_PASSWORD");
+        JIRA_PROJECT_KEY = LiveJiraSettings.setting("jira.projectKey", "JIRA_PROJECT_KEY");
         
         // Skip test if password authentication is not configured
-        org.junit.Assume.assumeTrue("Password authentication not configured, skipping test", 
-            JIRA_URL != null && JIRA_PROJECT_KEY != null && 
-            JIRA_USERNAME != null && JIRA_PASSWORD != null);
+        assumeTrue(JIRA_URL != null && JIRA_PROJECT_KEY != null && 
+            JIRA_USERNAME != null && JIRA_PASSWORD != null, "Password authentication not configured, skipping test");
     }
     
-    @Before
+    @BeforeEach
     public void setUp() throws Exception {
         // Create Jira client with password authentication
         AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
@@ -66,7 +64,7 @@ public class PasswordAuthenticationIT {
         jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
     }
     
-    @After
+    @AfterEach
     public void tearDown() {
         // Clean up test versions
         if (jiraRestClient != null) {

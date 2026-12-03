@@ -8,11 +8,9 @@ import java.util.Arrays;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import java.time.LocalDate;
-import org.junit.After;
-import org.junit.Before;
-import org.junit.Test;
-import org.junit.runner.RunWith;
-import org.junit.runners.JUnit4;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
 import io.atlassian.util.concurrent.Promise;
@@ -33,7 +31,6 @@ import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
  * @author dgrierso
  *
  */
-@RunWith(JUnit4.class)
 public class CreateNewVersionMojoTest  {
 
     private static final Version[] VERSION_ARRAY = new Version[] { new Version(null, null, "3.1", "Release 3.1 (Delta)", false, false, LocalDate.now()),
@@ -46,7 +43,7 @@ public class CreateNewVersionMojoTest  {
 
 	private JiraRestClient mockJiraRestClient;
 
-	@Before
+	@BeforeEach
 	public void setUp() {
 		jiraVersionMojo = new CreateNewVersionMojo();
 
@@ -131,7 +128,7 @@ public class CreateNewVersionMojoTest  {
 		jiraVersionMojo.execute();
 	}
 
-	@After
+	@AfterEach
 	public void tearDown() {
 		this.jiraVersionMojo = null;
 	}
