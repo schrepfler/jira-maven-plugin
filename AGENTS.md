@@ -74,7 +74,10 @@ net.sigmalab.maven.plugin.jira
   (`releaseApprovalState`): `GET _edge/tenant_info` (cloud id), then `POST gateway/api/graphql` for
   `tenantContexts { activationIdByProduct(product: "jira") }` and `jira.versionById(id: <version ARI>)`. Use only
   fields that need no `X-ExperimentalApi` header; experimental ones (`stageInfo`) are optional, with a retry
-  without them. Failures warn and the release goes on as before.
+  without them. Failures warn and the release goes on as before. Tested against WireMock only: that the gateway
+  accepts Basic auth with an API token is documented by Atlassian's schema but not yet checked on a real site.
+  Everything else the gateway offers for releases (stages, approvers, driver, rich-text section, Jira's own release
+  notes), with ideas for using it, is in issue #428.
 - **Requests go to `jiraURL` only.** Jira's `self` links come from its base-URL setting, which may name another
   host behind a reverse proxy; never send the Authorization header to a URL taken from a response.
 - **Proxy:** the active `settings.xml` proxy for the Jira URL (`AbstractJiraMojo.settingsProxy`), else the JVM's.

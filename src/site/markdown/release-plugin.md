@@ -92,6 +92,10 @@ and Data Center, which have no approvals, nothing is asked when `jiraDeployment`
 host, the check finds no Jira Cloud and is skipped quietly. If Jira Cloud cannot be asked, the build warns and
 releases as before.
 
+Jira Cloud's Releases page offers more than the plugin uses so far (custom stages, approvers, a release driver, a
+rich-text section). Ideas for using them are collected in
+[issue #428](https://github.com/schrepfler/jira-maven-plugin/issues/428).
+
 ## Unresolved issues
 
 A version can still have unresolved issues when it is released. Jira's release dialog asks what to do with them;
