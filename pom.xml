@@ -6,7 +6,7 @@
     <artifactId>jira-maven-plugin</artifactId>
     <packaging>maven-plugin</packaging>
     <name>Maven Jira Plugin</name>
-    <version>0.12.1-SNAPSHOT</version>
+    <version>0.13.0</version>
     <description>This maven plugin contains MOJOs to ease integration with Jira</description>
     <url>https://github.com/schrepfler/jira-maven-plugin</url>
 
@@ -601,7 +601,7 @@
                 <configuration>
                     <requirementsHistories>
                         <requirementsHistory>
-                            <version>0.11.x, 0.12.x</version>
+                            <version>0.11.x, 0.12.x, 0.13.x</version>
                             <maven>3.9.5+</maven>
                             <jdk>25</jdk>
                         </requirementsHistory>
