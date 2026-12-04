@@ -51,6 +51,27 @@ release notes, and create the next development version:
 </plugin>
 ```
 
+## Unresolved issues
+
+A version can still have unresolved issues when it is released. Jira's release dialog asks what to do with them;
+`unresolvedIssues` (`-Djira.release.unresolvedIssues`) answers for `release-jira-version`:
+
+| Value | What happens |
+|-------|--------------|
+| `warn` (default) | The issues are listed in a warning, and the version is released |
+| `fail` | The build fails and the version stays unreleased |
+| `move` | The issues move to `moveUnresolvedTo` (`-Djira.release.moveUnresolvedTo`), by default the next unreleased version in the project's version order, then the version is released. Their other fix versions are kept |
+| `ignore` | The plugin does not look for unresolved issues |
+
+Unresolved means without a resolution (`resolution IS EMPTY`). With `fail` or `move`, nothing changes in Jira when the
+search fails, when there is no version to move to, or when more than 1000 issues are unresolved.
+
+```xml
+<configuration>
+  <unresolvedIssues>move</unresolvedIssues>
+</configuration>
+```
+
 ## Versions named after the artifact
 
 Jira versions belong to a project, not to a component. When several artifacts share one Jira project, name the

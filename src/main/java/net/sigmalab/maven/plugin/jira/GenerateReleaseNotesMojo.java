@@ -9,10 +9,8 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Set;
 
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
@@ -20,9 +18,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.RestClientException;
 import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.atlassian.jira.rest.client.api.domain.SearchResult;
 
 import net.sigmalab.maven.plugin.jira.commits.CommitHistory;
 import net.sigmalab.maven.plugin.jira.commits.CommitReport;
@@ -38,15 +34,6 @@ import net.sigmalab.maven.plugin.jira.formats.IssueColumns;
  */
 @Mojo(name = "generate-release-notes", defaultPhase = LifecyclePhase.DEPLOY)
 public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
-
-    /** Issues requested per search call; Jira may return fewer per page than asked for. */
-    static final int PAGE_SIZE = 100;
-
-    /**
-     * Fields requested from Jira Cloud's /search/jql, which returns only issue ids unless fields are named.
-     * The classic search returns the navigable fields by default.
-     */
-    static final Set<String> CLOUD_SEARCH_FIELDS = Collections.singleton("*navigable");
 
     /**
      * JQL Template to find issues associated with this version.
@@ -245,85 +232,12 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         String jql = format(jqlTemplate, getJiraProjectKey(), version);
         getLog().info("Searching for issues matching JQL Query: " + jql);
 
-        if ( isJiraCloud() ) {
-            return searchCloud(restClient, jql);
+        IssueSearch.Found found = searchIssues(restClient, jql, maxIssues);
+        if ( found.truncated() ) {
+            getLog().warn("The search matched " + found.matched() + " issues; only the first " + found.issues().size()
+                    + " are in the release notes. Raise maxIssues to include more.");
         }
-        try {
-            return searchServer(restClient, jql);
-        } catch (RestClientException e) {
-            if ( isRemovedSearchApi(e) ) {
-                throw new MojoFailureException("Jira rejected the classic search API, which Jira Cloud has removed. "
-                        + "If " + getJiraURL() + " is a Jira Cloud site, set <jiraDeployment>cloud</jiraDeployment> "
-                        + "(or -Djira.deployment=cloud).", e);
-            }
-            throw e;
-        }
-    }
-
-    /** Jira Server / Data Center: /search, paged with startAt. */
-    private List<Issue> searchServer(JiraRestClient restClient, String jql) {
-        List<Issue> issues = new ArrayList<>();
-        int total = 0;
-        while ( issues.size() < maxIssues ) {
-            int pageSize = Math.min(PAGE_SIZE, maxIssues - issues.size());
-            SearchResult page = restClient.getSearchClient().searchJql(jql, pageSize, issues.size(), null).claim();
-            total = page.getTotal();
-
-            int received = addUpToMax(issues, page);
-            if ( received == 0 || issues.size() >= total ) {
-                break;
-            }
-        }
-
-        if ( total > issues.size() ) {
-            warnTruncated(String.valueOf(total), issues.size());
-        }
-        return issues;
-    }
-
-    /** Jira Cloud: /search/jql, paged with nextPageToken; the total is not reported. */
-    private List<Issue> searchCloud(JiraRestClient restClient, String jql) {
-        List<Issue> issues = new ArrayList<>();
-        String nextPageToken = null;
-        do {
-            int pageSize = Math.min(PAGE_SIZE, maxIssues - issues.size());
-            SearchResult page = restClient.getSearchClient()
-                    .enhancedSearchJql(jql, pageSize, nextPageToken, CLOUD_SEARCH_FIELDS, null).claim();
-            int received = addUpToMax(issues, page);
-            nextPageToken = page.getNextPageToken();
-            if ( received == 0 ) {
-                break;
-            }
-        } while ( nextPageToken != null && issues.size() < maxIssues );
-
-        if ( nextPageToken != null ) {
-            warnTruncated("more than " + issues.size(), issues.size());
-        }
-        return issues;
-    }
-
-    private int addUpToMax(List<Issue> issues, SearchResult page) {
-        int received = 0;
-        for ( Issue issue : page.getIssues() ) {
-            if ( issues.size() >= maxIssues ) {
-                break;
-            }
-            issues.add(issue);
-            received++;
-        }
-        return received;
-    }
-
-    private void warnTruncated(String matched, int included) {
-        getLog().warn("The search matched " + matched + " issues; only the first " + included
-                + " are in the release notes. Raise maxIssues to include more.");
-    }
-
-    /** Jira Cloud answers the removed classic search with 410 Gone, or an error pointing at /search/jql. */
-    private static boolean isRemovedSearchApi(RestClientException e) {
-        boolean gone = e.getStatusCode().isPresent() && e.getStatusCode().get() == 410;
-        String message = String.valueOf(e.getMessage());
-        return gone || message.contains("search/jql") || message.contains("has been removed");
+        return found.issues();
     }
 
     private CommitReport commitReport;

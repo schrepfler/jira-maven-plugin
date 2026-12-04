@@ -58,6 +58,8 @@ public class ReleaseVersionMojoTest {
 	@BeforeEach
 	public void setUp() {
 		this.jiraVersionMojo = new ReleaseVersionMojo();
+		// These tests mock no search client: the unresolved-issues check has its own WireMock tests.
+		this.jiraVersionMojo.setUnresolvedIssues("ignore");
 		
 		jiraVersionMojo.setJiraUser("user");
 		jiraVersionMojo.setJiraPassword("password");

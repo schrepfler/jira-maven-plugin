@@ -435,3 +435,22 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         this.jiraRestClient = jiraRestClient;
     }
 }
+
+    /**
+     * Runs a JQL search with the API of this Jira deployment, page by page, up to {@code maxIssues}.
+     *
+     * @throws MojoFailureException when Jira rejects the classic search because it is Jira Cloud
+     */
+    IssueSearch.Found searchIssues(JiraRestClient restClient, String jql, int maxIssues) throws MojoFailureException {
+        boolean cloud = isJiraCloud();
+        try {
+            return IssueSearch.search(restClient, cloud, jql, maxIssues);
+        } catch (RestClientException e) {
+            if ( !cloud && IssueSearch.isRemovedSearchApi(e) ) {
+                throw new MojoFailureException("Jira rejected the classic search API, which Jira Cloud has removed. "
+                        + "If " + getJiraURL() + " is a Jira Cloud site, set <jiraDeployment>cloud</jiraDeployment> "
+                        + "(or -Djira.deployment=cloud).", e);
+            }
+            throw e;
+        }
+    }
