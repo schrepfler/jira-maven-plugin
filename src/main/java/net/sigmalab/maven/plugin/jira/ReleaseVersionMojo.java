@@ -52,6 +52,7 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
      * <li>{@code fail}: fail the build and leave the version unreleased;</li>
      * <li>{@code move}: move them to {@code moveUnresolvedTo}, by default the next unreleased version, then
      * release;</li>
+     * <li>{@code remove}: take the version off their fix versions (keeping any others), then release;</li>
      * <li>{@code ignore}: do not look for them.</li>
      * </ul>
      */
@@ -66,7 +67,7 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
     private String moveUnresolvedTo;
 
     private enum UnresolvedMode {
-        WARN, FAIL, MOVE, IGNORE
+        WARN, FAIL, MOVE, REMOVE, IGNORE
     }
 
     /**
@@ -167,7 +168,7 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
         try {
             return UnresolvedMode.valueOf(mode.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new MojoFailureException("Unknown unresolvedIssues '" + mode + "'. Use warn, fail, move or ignore.");
+            throw new MojoFailureException("Unknown unresolvedIssues '" + mode + "'. Use warn, fail, move, remove or ignore.");
         }
     }
 
@@ -241,10 +242,22 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
 
         switch ( mode ) {
         case WARN:
-            getLog().warn(summary + ". Releasing anyway; set unresolvedIssues to fail or move to change this.");
+            getLog().warn(summary + ". Releasing anyway; set unresolvedIssues to fail, move or remove to change this.");
+            return;
+        case REMOVE:
+            if ( found.truncated() ) {
+                throw new MojoFailureException(summary + ". Too many to change (at most " + MAX_UNRESOLVED
+                        + "); nothing was changed.");
+            }
+            for ( JiraIssue issue : issues ) {
+                client.setFixVersions(issue.key(), otherFixVersions(issue, version, null));
+            }
+            getLog().info("Removed " + version.name() + " from the fix versions of " + issues.size()
+                    + " unresolved issue(s): " + keys);
             return;
         case FAIL:
-            throw new MojoFailureException(summary + ". Resolve or move them, or set unresolvedIssues to warn or move.");
+            throw new MojoFailureException(summary + ". Resolve or move them, or set unresolvedIssues to warn, move or "
+                    + "remove.");
         default:
             if ( found.truncated() ) {
                 throw new MojoFailureException(summary + ". Too many to move (at most " + MAX_UNRESOLVED
@@ -295,15 +308,21 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
 
     /** Replaces the released version with the target in the issue's fix versions, keeping the others. */
     private void moveIssue(JiraClient client, JiraIssue issue, JiraVersion from, JiraVersion to) {
+        List<Long> fixVersions = otherFixVersions(issue, from, to);
+        fixVersions.add(to.id());
+        client.setFixVersions(issue.key(), fixVersions);
+    }
+
+    /** The issue's fix versions other than these two (either may be null). */
+    private static List<Long> otherFixVersions(JiraIssue issue, JiraVersion from, JiraVersion to) {
         List<Long> fixVersions = new ArrayList<>();
         for ( JiraVersion version : issue.fixVersions() ) {
             if ( version.id() != null && !Objects.equals(version.id(), from.id())
-                    && !Objects.equals(version.id(), to.id()) ) {
+                    && ( to == null || !Objects.equals(version.id(), to.id()) ) ) {
                 fixVersions.add(version.id());
             }
         }
-        fixVersions.add(to.id());
-        client.setFixVersions(issue.key(), fixVersions);
+        return fixVersions;
     }
 
     /**

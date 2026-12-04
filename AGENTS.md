@@ -49,7 +49,7 @@ failing format never truncates an existing file.
 net.sigmalab.maven.plugin.jira
 ├── AbstractJiraMojo        base of every goal: parameters, settings.xml credentials, validation, client lifecycle, error mapping
 ├── CreateNewVersionMojo    create-new-jira-version
-├── ReleaseVersionMojo      release-jira-version (+ unresolvedIssues: warn | fail | move | ignore)
+├── ReleaseVersionMojo      release-jira-version (+ unresolvedIssues: warn | fail | move | remove | ignore; pendingApprovals)
 ├── GenerateReleaseNotesMojo generate-release-notes
 ├── IssueSearch             JQL paging: Server /search (startAt) vs Cloud /search/jql (nextPageToken)
 ├── JiraUrl                 parses jiraURL (site root, /browse/KEY, project pages) → site root + project key

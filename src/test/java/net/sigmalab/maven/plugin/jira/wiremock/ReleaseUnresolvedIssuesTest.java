@@ -190,6 +190,33 @@ class ReleaseUnresolvedIssuesTest {
     }
 
     @Test
+    void removeTakesTheVersionOffTheIssues() throws Exception {
+        unresolved(issue(1, 2, 9), issue(2, 2));
+
+        mojo("remove").execute();
+
+        // KEY-1 keeps its other fix version; KEY-2 is left without one.
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/issue/KEY-1")).withRequestBody(
+                equalToJson("{\"fields\":{\"fixVersions\":[{\"id\":\"9\"}]}}")));
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/issue/KEY-2")).withRequestBody(
+                equalToJson("{\"fields\":{\"fixVersions\":[]}}")));
+        verifyReleased(1);
+    }
+
+    @Test
+    void removeIgnoresMoveUnresolvedTo() throws Exception {
+        unresolved(issue(1, 2));
+        ReleaseVersionMojo mojo = mojo("REMOVE");
+        mojo.setMoveUnresolvedTo("2.0");
+
+        mojo.execute();
+
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/issue/KEY-1")).withRequestBody(
+                equalToJson("{\"fields\":{\"fixVersions\":[]}}")));
+        verifyReleased(1);
+    }
+
+        @Test
     void ignoreDoesNotSearch() throws Exception {
         mojo("ignore").execute();
 

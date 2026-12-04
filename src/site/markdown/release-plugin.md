@@ -106,10 +106,11 @@ A version can still have unresolved issues when it is released. Jira's release d
 | `warn` (default) | The issues are listed in a warning, and the version is released |
 | `fail` | The build fails and the version stays unreleased |
 | `move` | The issues move to `moveUnresolvedTo` (`-Djira.release.moveUnresolvedTo`), by default the next unreleased version in the project's version order, then the version is released. Their other fix versions are kept |
+| `remove` | The version is taken off the issues' fix versions, which leaves them for later planning; their other fix versions are kept (since 0.15.0) |
 | `ignore` | The plugin does not look for unresolved issues |
 
-Unresolved means without a resolution (`resolution IS EMPTY`). With `fail` or `move`, nothing changes in Jira when the
-search fails, when there is no version to move to, or when more than 1000 issues are unresolved.
+Unresolved means without a resolution (`resolution IS EMPTY`). With `fail`, `move` or `remove`, nothing changes in Jira
+when the search fails, when there is no version to move to, or when more than 1000 issues are unresolved.
 
 ```xml
 <configuration>
