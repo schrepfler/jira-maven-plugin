@@ -85,6 +85,8 @@ $h2 Common parameters
 | `jiraDeployment` | `jira.deployment` | `auto`, `cloud` or `server` |
 | `settingsKey` | | Id of the `<server>` in `settings.xml` holding the credentials; defaults to the `jiraURL` |
 | `jiraUsername`, `jiraPassword`, `jiraPersonalAccessToken` | | Credentials, see [Authentication](authentication.html) |
+| `connectTimeout` | `jira.connectTimeout` | Seconds to wait for a connection to Jira (default 30, since 0.14) |
+| `requestTimeout` | `jira.requestTimeout` | Seconds to wait for each Jira response (default 60, since 0.14) |
 | `skip` | `jira.skip` | Skips the goal without contacting Jira |
 
 Every goal's parameters are listed in its [reference page](plugin-info.html).

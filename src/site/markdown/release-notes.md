@@ -113,10 +113,19 @@ The search reads every page of results up to `maxIssues` (default 500) and warns
 `net.sigmalab.maven.plugin.jira.formats.Generator`, added as a dependency of the plugin. It needs this constructor:
 
 ```java
-public MyFormat(JiraRestClient client, Iterable<Issue> issues, String jiraUrl, String beforeText, String afterText) {
-    super(client, issues, jiraUrl, beforeText, afterText);
+public MyFormat(Iterable<JiraIssue> issues, String jiraUrl, String beforeText, String afterText) {
+    super(issues, jiraUrl, beforeText, afterText);
 }
 ```
+
+`JiraIssue` (in `net.sigmalab.maven.plugin.jira.client`) holds what the plugin reads from Jira: `key()`, `summary()`,
+`type()`, `status()`, `priority()`, `resolution()`, `assignee()`, `reporter()`, `components()`, `labels()`,
+`fixVersions()`, `created()`, `updated()`, `due()`, and `field(id)` for custom fields.
+
+**Upgrading a format from 0.13 or earlier:** until 0.13, formats got the Atlassian Jira client and its `Issue` class.
+Since 0.14 they don't: drop the first constructor argument, replace `Issue` with `JiraIssue` and its getters with the
+accessors above (`getKey()` becomes `key()`, `getSummary()` becomes `summary()`, and so on). A format that still has the
+old constructor fails the build with a message pointing here.
 
 and implements the pieces that `Generator.output(PrintWriter)` assembles:
 
@@ -124,7 +133,7 @@ and implements the pieces that `Generator.output(PrintWriter)` assembles:
 public abstract String addHeader();
 public abstract String addHorizontalRule();
 public abstract String addTableHeader();
-public abstract String addRow(Issue issue);
+public abstract String addRow(JiraIssue issue);
 public abstract String addTableFooter();
 public abstract String addBeforeText();
 public abstract String addAfterText();

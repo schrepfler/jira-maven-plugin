@@ -10,8 +10,7 @@ Keeps the fix versions of a Jira project in step with your Maven builds, and wri
 | [`release-jira-version`](release-jira-version-mojo.html) | Marks the version as released, with today's date. |
 | [`generate-release-notes`](generate-release-notes-mojo.html) | Writes the issues fixed in a version as plain text, Markdown or HTML. |
 
-It works with Jira Cloud and with Jira Server / Data Center, using the
-[Atlassian Jira REST Java client](https://bitbucket.org/atlassian/jira-rest-java-client).
+It works with Jira Cloud and with Jira Server (7.0 and later) / Data Center, through Jira's REST API.
 
 $h2 Quick start
 
@@ -38,11 +37,12 @@ $h2 Versions
 
 | Plugin | Java (to run Maven) | Maven | Jira REST client |
 |--------|---------------------|-------|------------------|
-| 0.13.x | 25+ | 3.9.5+ (Maven 4 tested) | 8.x |
-| 0.12.x | 25+ | 3.9.5+ (Maven 4 tested) | 8.x |
-| 0.11.x | 25+ | 3.9.5+ (Maven 4 tested) | 8.x |
-| 0.10.x | 21+ | 3.9.5+ (Maven 4 tested) | 7.x |
-| 0.9.7 | 8+ | 3.x | 5.x |
+| 0.14.x | 17+ | 3.9.5+ (Maven 4 tested) | built in |
+| 0.13.x | 25+ | 3.9.5+ (Maven 4 tested) | Atlassian 8.x |
+| 0.12.x | 25+ | 3.9.5+ (Maven 4 tested) | Atlassian 8.x |
+| 0.11.x | 25+ | 3.9.5+ (Maven 4 tested) | Atlassian 8.x |
+| 0.10.x | 21+ | 3.9.5+ (Maven 4 tested) | Atlassian 7.x |
+| 0.9.7 | 8+ | 3.x | Atlassian 5.x |
 
 0.10.0 does not work (no goal can be loaded): use 0.10.1 or later. Changes in each release are listed in the
 [GitHub releases](https://github.com/schrepfler/jira-maven-plugin/releases).

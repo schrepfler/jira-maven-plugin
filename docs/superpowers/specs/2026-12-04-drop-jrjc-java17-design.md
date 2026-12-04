@@ -1,6 +1,6 @@
 # Drop the Atlassian Jira client, require Java 17
 
-**Status:** draft for review (2026-12-04). **Target:** 0.14.0 on `develop`.
+**Status:** approved and implemented (2026-12-04). **Target:** 0.14.0 on `develop`.
 
 ## Why
 
@@ -14,16 +14,17 @@
 
 ## Compatibility to keep
 
-The plugin makes six REST calls. All of them are part of the stable REST API v2, except Cloud's search:
+The plugin makes six REST calls, the same requests JRJC 8 sent, under `rest/api/latest` (which Jira maps to v2 on
+Server / DC and to the current version on Cloud):
 
 | Call | Used by | Server / DC | Cloud |
 |---|---|---|---|
-| `GET /rest/api/2/project/{key}/versions` | create and release goals | yes | yes |
-| `POST /rest/api/2/version` | create-new-jira-version | yes | yes |
-| `PUT /rest/api/2/version/{id}` | release-jira-version | yes | yes |
-| `PUT /rest/api/2/issue/{key}` | release-jira-version, `unresolvedIssues=move` | yes | yes |
-| `GET /rest/api/2/search` (`startAt`, `maxResults`) | release notes, unresolved issues | yes | removed |
-| `GET /rest/api/3/search/jql` (`nextPageToken`, `fields=*navigable`) | release notes, unresolved issues | no | yes |
+| `GET rest/api/latest/project/{key}` (reads `versions`) | create and release goals | yes | yes |
+| `POST rest/api/latest/version` | create-new-jira-version | yes | yes |
+| `PUT` the version's `self` URL | release-jira-version | yes | yes |
+| `PUT rest/api/latest/issue/{key}` | release-jira-version, `unresolvedIssues=move` | yes | yes |
+| `GET rest/api/latest/search` (`startAt`, `maxResults`, `expand=names`) | release notes, unresolved issues | yes | removed |
+| `GET rest/api/latest/search/jql` (`nextPageToken`, `fields=*navigable`, `expand=names`) | release notes, unresolved issues | no | yes |
 
 - **Supported:** Jira Server 7.0 and later, Jira Data Center, and Jira Cloud. The choice between the two searches stays
   `jiraDeployment` (`auto`, `cloud`, `server`).
@@ -42,11 +43,12 @@ The plugin makes six REST calls. All of them are part of the stable REST API v2,
 - Remove `jira-rest-java-client-core` and `-api`, and everything they bring in: the Atlassian libraries, spring-core 7,
   Jettison and Fugue, plus the `atlassian-public` repository entries in the POM, so the build needs only Maven Central.
 - HTTP: the JDK's `java.net.http.HttpClient`, so no new dependency.
-  - Timeouts: 30 s to connect, and 60 s per request, configurable through new optional parameters.
+  - Timeouts: 30 s to connect, and 60 s per request, configurable through the new optional parameters
+    `connectTimeout` (`jira.connectTimeout`) and `requestTimeout` (`jira.requestTimeout`), in seconds.
   - Proxy: the JVM's default proxy selector, as today.
 - JSON: Jackson 3 (`tools.jackson.core:jackson-databind` 3.3.0, Java 17), the plugin's only new runtime dependency.
 - Test dependencies already allow Java 17: JUnit 6 needs 17; Mockito 5 and WireMock 3 need 11.
-- CI builds and tests on JDK 17, 21 and 25.
+- CI builds and tests on JDK 17 (with Maven 3.9.5 and Maven 4), 21 and 25.
 
 ## Design
 
@@ -54,10 +56,13 @@ New package `net.sigmalab.maven.plugin.jira.client`. Each unit is small and test
 
 | Unit | Responsibility |
 |---|---|
-| `JiraHttp` | Sends a request with the authentication header, the timeouts and `Accept: application/json`. Turns a non-2xx response into `JiraException(status, Jira's errorMessages and errors)`. |
-| `JiraClient` | The six calls above as methods: `versions(project)`, `createVersion(...)`, `updateVersion(...)`, `setFixVersions(issueKey, versionIds)`, `search(jql, max, deployment)`. Paging lives here, moved from `IssueSearch`. |
-| `JiraIssue`, `JiraVersion`, `JiraUser`, `NamedValue` | Immutable records with only the fields the plugin reads; missing fields are empty, not errors. |
+| `JiraClient` | Interface: the six calls as `versions(project)`, `createVersion(project, name, description)`, `releaseVersion(project, version, date)`, `setFixVersions(issueKey, versionIds)`, `searchServer(jql, startAt, max)` and `searchCloud(jql, pageToken, max)`. Mojo tests mock it. |
+| `HttpJiraClient` | Implements it with the JDK client: the authentication header, the timeouts, `Accept: application/json`. A non-2xx response becomes `JiraException(status, Jira's errorMessages and errors)`; a body that is not JSON, or no connection, becomes a `JiraException` that says so. |
+| `JiraIssue`, `JiraVersion`, `JiraUser`, `JiraField`, `SearchPage` | Immutable records with only the fields the plugin reads; missing fields are empty, not errors. |
 | `JiraJson` | Maps JSON to those records. Custom fields are kept as Jackson `JsonNode`s, so `IssueColumns` renders them as today. |
+
+Paging stays in `IssueSearch`, which picks the search by `jiraDeployment` and calls `searchServer` or `searchCloud`
+page by page.
 
 Fields read from an issue: `key`, `summary`, `issuetype.name`, `status.name`, `priority.name`, `resolution.name`,
 `assignee` and `reporter` (`displayName`, else `name`), `components[].name`, `labels`, `fixVersions[]` (`id`,
@@ -92,14 +97,16 @@ for later.
 - **WireMock tests:** `JiraOverHttpTest`, `ReleaseNoteColumnsTest`, `ReleaseNoteCommitsTest` and
   `ReleaseUnresolvedIssuesTest` already drive the goals over HTTP. They stay as they are and must pass unchanged,
   apart from imports, which shows the new client sends the same requests.
-- **Old response shapes:** new fixtures cut down to the fields above, plus recorded shapes from Jira Server 7 and 8
-  and Data Center 9 and 10 (no `expand`, `names` or `avatarUrls`, different date offsets, null priority). These show
-  that missing fields do not fail the build.
-- **Unit tests:** `JiraJson` and `JiraHttp` (status and error mapping, both kinds of authentication, timeouts).
+- **Old response shapes:** fixtures cut down to the fields above, written from the API references: no `expand`,
+  `names` or `avatarUrls`, null priority and assignee, users with only `name`, offsets as `+HHMM` and `+HH:MM`, and an
+  unparsable date. They show that missing fields do not fail the build. (No responses recorded from real Server 7/8 or
+  DC 9/10 instances: that would need those instances.)
+- **Unit tests:** `HttpJiraClientTest` against WireMock (each call, sparse issues, status and error mapping, both
+  kinds of authentication, non-JSON bodies, an unreachable server).
 - **Mockito tests:** the ones that mock `JiraRestClient` move to WireMock, or to a mocked `JiraClient`.
-- **Real Jira:** an optional, manually run workflow starts the `atlassian/jira-software` Data Center image with an
-  evaluation licence held in a repository secret. It runs the three goals once, against Data Center 10 or 11.
-  Cloud is checked by hand against a free Cloud site before the release.
+- **Real Jira:** before the release, the three goals are run by hand against a Jira Cloud site and, where one is
+  available, a Data Center instance (the existing `*IT` tests, given credentials). A manually run workflow with the
+  `atlassian/jira-software` image and an evaluation licence is a possible follow-up, not part of 0.14.0.
 - **Invoker ITs:** `src/it` keeps loading the goals through Maven 3.9 and 4.0 on JDK 17.
 
 ## Delivery
