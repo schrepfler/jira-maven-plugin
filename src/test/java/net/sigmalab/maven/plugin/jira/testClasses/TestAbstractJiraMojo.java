@@ -1,7 +1,7 @@
 package net.sigmalab.maven.plugin.jira.testClasses;
 
 import org.apache.maven.plugin.MojoFailureException;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
 import net.sigmalab.maven.plugin.jira.AbstractJiraMojo;
 
 /**
@@ -10,7 +10,7 @@ import net.sigmalab.maven.plugin.jira.AbstractJiraMojo;
 public class TestAbstractJiraMojo extends AbstractJiraMojo {
 
     @Override
-    public void doExecute(JiraRestClient restClient) throws MojoFailureException {
+    public void doExecute(JiraClient jiraClient) throws MojoFailureException {
         // Do nothing - this is just for testing the validation in AbstractJiraMojo
     }
     

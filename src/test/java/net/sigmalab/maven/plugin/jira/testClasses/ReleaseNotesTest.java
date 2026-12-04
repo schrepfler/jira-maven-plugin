@@ -26,18 +26,15 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
 
+import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.plugin.MojoFailureException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.RestClientException;
-import com.atlassian.jira.rest.client.api.SearchRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.atlassian.jira.rest.client.api.domain.SearchResult;
-
-import io.atlassian.util.concurrent.Promise;
-import io.atlassian.util.concurrent.Promises;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.SearchPage;
 
 import net.sigmalab.maven.plugin.jira.GenerateReleaseNotesMojo;
 import net.sigmalab.maven.plugin.jira.formats.Generator;
@@ -52,20 +49,15 @@ public class ReleaseNotesTest {
 
     private static final String URL = "https://jira.example.com/browse/KEY";
 
-    private JiraRestClient client;
-    private SearchRestClient searchClient;
+    private JiraClient client;
 
     @BeforeEach
     public void setUp() {
-        client = mock(JiraRestClient.class);
-        searchClient = mock(SearchRestClient.class);
-        when(client.getSearchClient()).thenReturn(searchClient);
+        client = mock(JiraClient.class);
     }
 
-    private static Issue issue(String key, String summary) {
-        return new Issue(summary, null, key, null, null, null, null, "description", null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, Collections.emptySet());
+    private static JiraIssue issue(String key, String summary) {
+        return JiraIssue.of(key, summary);
     }
 
     /**
@@ -73,20 +65,23 @@ public class ReleaseNotesTest {
      * server that caps maxResults.
      */
     private void serveIssues(int total, int serverPageCap, AtomicReference<String> jqlSeen) {
-        when(searchClient.searchJql(anyString(), anyInt(), anyInt(), isNull())).thenAnswer(call -> {
+        when(client.searchServer(anyString(), anyInt(), anyInt())).thenAnswer(call -> {
             jqlSeen.set(call.getArgument(0));
-            int maxResults = call.getArgument(1);
-            int startAt = call.getArgument(2);
-            List<Issue> page = new ArrayList<>();
+            int startAt = call.getArgument(1);
+            int maxResults = call.getArgument(2);
+            List<JiraIssue> page = new ArrayList<>();
             for ( int i = startAt; i < Math.min(total, startAt + Math.min(maxResults, serverPageCap)); i++ ) {
                 page.add(issue("KEY-" + (i + 1), "Issue " + (i + 1)));
             }
-            Promise<SearchResult> promise = Promises.promise(new SearchResult(startAt, maxResults, total, page));
-            return promise;
+            return new SearchPage(page, total, null);
         });
     }
 
     private File generate(GenerateReleaseNotesMojo mojo) throws Exception {
+        return generate(mojo, "PlainTextGenerator");
+    }
+
+    private File generate(GenerateReleaseNotesMojo mojo, String format) throws Exception {
         File target = File.createTempFile("releaseNotes", ".txt");
         target.deleteOnExit();
         mojo.setJiraUser("user");
@@ -94,9 +89,9 @@ public class ReleaseNotesTest {
         mojo.setJiraURL(URL);
         mojo.setJiraProjectKey("KEY");
         mojo.setJqlTemplate("project = ''{0}'' AND fixVersion = ''{1}''");
-        mojo.setFormat("PlainTextGenerator");
+        mojo.setFormat(format);
         mojo.setTargetFile(target);
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
         mojo.execute();
         return target;
     }
@@ -158,7 +153,7 @@ public class ReleaseNotesTest {
             mojo.setJqlTemplate("project = ''{0}'' AND fixVersion = ''{1}''");
             mojo.setFormat(formatAndFile[0]);
             mojo.setOutputDirectory(outputDirectory);
-            mojo.setJiraRestClient(client);
+            mojo.setJiraClient(client);
 
             mojo.execute();
 
@@ -170,19 +165,19 @@ public class ReleaseNotesTest {
 
     /** Serves {@code total} issues the way Jira Cloud's /search/jql does: pages linked by nextPageToken. */
     private void serveCloudIssues(int total, int serverPageCap) {
-        when(searchClient.enhancedSearchJql(anyString(), anyInt(), isNull(), eq(Collections.singleton("*navigable")), isNull()))
-                .thenAnswer(call -> cloudPage(0, call.getArgument(1), total, serverPageCap));
-        when(searchClient.enhancedSearchJql(anyString(), anyInt(), anyString(), eq(Collections.singleton("*navigable")), isNull()))
-                .thenAnswer(call -> cloudPage(Integer.parseInt(call.getArgument(2)), call.getArgument(1), total, serverPageCap));
+        when(client.searchCloud(anyString(), isNull(), anyInt()))
+                .thenAnswer(call -> cloudPage(0, call.getArgument(2), total, serverPageCap));
+        when(client.searchCloud(anyString(), anyString(), anyInt()))
+                .thenAnswer(call -> cloudPage(Integer.parseInt(call.getArgument(1)), call.getArgument(2), total, serverPageCap));
     }
 
-    private static Promise<SearchResult> cloudPage(int start, int maxResults, int total, int serverPageCap) {
+    private static SearchPage cloudPage(int start, int maxResults, int total, int serverPageCap) {
         int end = Math.min(total, start + Math.min(maxResults, serverPageCap));
-        List<Issue> page = new ArrayList<>();
+        List<JiraIssue> page = new ArrayList<>();
         for ( int i = start; i < end; i++ ) {
             page.add(issue("KEY-" + (i + 1), "Issue " + (i + 1)));
         }
-        return Promises.promise(new SearchResult(page, end < total ? String.valueOf(end) : null));
+        return new SearchPage(page, null, end < total ? String.valueOf(end) : null);
     }
 
     private static GenerateReleaseNotesMojo cloudMojo(int maxIssues) {
@@ -202,7 +197,7 @@ public class ReleaseNotesTest {
         mojo.setJqlTemplate("project = ''{0}'' AND fixVersion = ''{1}''");
         mojo.setFormat("PlainTextGenerator");
         mojo.setTargetFile(target);
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
         mojo.execute();
         return target;
     }
@@ -212,7 +207,7 @@ public class ReleaseNotesTest {
         serveCloudIssues(230, 50);
 
         assertThat(issueLines(generateCloud(cloudMojo(500))), is(230L));
-        verify(searchClient, never()).searchJql(anyString(), anyInt(), anyInt(), isNull());
+        verify(client, never()).searchServer(anyString(), anyInt(), anyInt());
     }
 
     @Test
@@ -224,9 +219,9 @@ public class ReleaseNotesTest {
 
     @Test
     public void removedClassicSearchExplainsJiraDeployment() throws Exception {
-        when(searchClient.searchJql(anyString(), anyInt(), anyInt(), isNull()))
-                .thenThrow(new RestClientException(new RuntimeException("The requested API has been removed. "
-                        + "Please migrate to the /rest/api/3/search/jql API."), 410));
+        when(client.searchServer(anyString(), anyInt(), anyInt()))
+                .thenThrow(new JiraException(410, "The requested API has been removed. "
+                        + "Please migrate to the /rest/api/3/search/jql API."));
 
         GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
         mojo.setReleaseVersion("1.0");
@@ -266,13 +261,13 @@ public class ReleaseNotesTest {
         return out.toString();
     }
 
-    private List<Issue> trickyIssue() {
+    private List<JiraIssue> trickyIssue() {
         return Collections.singletonList(issue("KEY-1", "Fix <script> & \"quotes\" | pipes\nand lines"));
     }
 
     @Test
     public void htmlEscapesIssueText() {
-        String html = render(new HtmlGenerator(client, trickyIssue(), URL, "<b>Before</b>", null));
+        String html = render(new HtmlGenerator(trickyIssue(), URL, "<b>Before</b>", null));
 
         assertThat(html, containsString("<td>Fix &lt;script&gt; &amp; &quot;quotes&quot; | pipes\nand lines</td>"));
         assertThat(html, not(containsString("<script>")));
@@ -282,14 +277,14 @@ public class ReleaseNotesTest {
 
     @Test
     public void markdownKeepsSummaryInOneCell() {
-        String md = render(new MarkDownGenerator(client, trickyIssue(), URL, null, null));
+        String md = render(new MarkDownGenerator(trickyIssue(), URL, null, null));
 
         assertThat(md, containsString("| [KEY-1](https://jira.example.com/browse/KEY-1) | Fix <script> & \"quotes\" \\| pipes and lines |"));
     }
 
     @Test
     public void blankBeforeAndAfterTextAreLeftOut() {
-        String text = render(new PlainTextGenerator(client, trickyIssue(), URL, "", "   "));
+        String text = render(new PlainTextGenerator(trickyIssue(), URL, "", "   "));
 
         assertThat(text, not(containsString("null")));
         assertThat(text, not(containsString("=====")));
@@ -297,9 +292,57 @@ public class ReleaseNotesTest {
 
     @Test
     public void issueWithoutSummaryRendersEmpty() {
-        List<Issue> issues = Collections.singletonList(issue("KEY-9", null));
+        List<JiraIssue> issues = Collections.singletonList(issue("KEY-9", null));
 
-        assertThat(render(new PlainTextGenerator(client, issues, URL, null, null)), containsString("[KEY-9]\t" + System.lineSeparator()));
-        assertThat(render(new HtmlGenerator(client, issues, URL, null, null)), not(containsString("null")));
+        assertThat(render(new PlainTextGenerator(issues, URL, null, null)), containsString("[KEY-9]\t" + System.lineSeparator()));
+        assertThat(render(new HtmlGenerator(issues, URL, null, null)), not(containsString("null")));
+    }
+
+    // --- custom formats -------------------------------------------------------------------------
+
+    /** A custom format written for 0.14: the constructor takes the issues, not a Jira client. */
+    public static class CustomFormat extends PlainTextGenerator {
+        public CustomFormat(Iterable<JiraIssue> issues, String jiraUrl, String beforeText, String afterText) {
+            super(issues, jiraUrl, beforeText, afterText);
+        }
+
+        @Override
+        public String addHeader() {
+            return "CUSTOM" + System.lineSeparator();
+        }
+    }
+
+    /** A custom format written for 0.13 or earlier, whose constructor took the Atlassian client first. */
+    public static class OldFormat extends PlainTextGenerator {
+        public OldFormat(Object jiraRestClient, Iterable<JiraIssue> issues, String jiraUrl, String beforeText,
+                String afterText) {
+            super(issues, jiraUrl, beforeText, afterText);
+        }
+    }
+
+    @Test
+    public void customFormatClass() throws Exception {
+        serveIssues(2, 50, new AtomicReference<>());
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+        mojo.setReleaseVersion("1.0");
+        File target = generate(mojo, CustomFormat.class.getName());
+
+        List<String> lines = Files.readAllLines(target.toPath(), StandardCharsets.UTF_8);
+        assertThat(lines.get(0), is("CUSTOM"));
+        assertThat(issueLines(target), is(2L));
+    }
+
+    @Test
+    public void formatWithTheOldConstructorExplainsTheChange() throws Exception {
+        serveIssues(2, 50, new AtomicReference<>());
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+        mojo.setReleaseVersion("1.0");
+        try {
+            generate(mojo, OldFormat.class.getName());
+            fail("Expected the build to fail");
+        } catch (MojoFailureException | MojoExecutionException e) {
+            assertThat(e.getMessage(), containsString("has no constructor (Iterable<JiraIssue> issues, String jiraUrl, "
+                    + "String beforeText, String afterText)"));
+        }
     }
 }

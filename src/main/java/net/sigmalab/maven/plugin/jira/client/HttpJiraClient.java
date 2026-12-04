@@ -1,0 +1,182 @@
+package net.sigmalab.maven.plugin.jira.client;
+
+import java.io.IOException;
+import java.net.ProxySelector;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
+
+/**
+ * {@link JiraClient} over Jira's REST API with the JDK's HTTP client. It calls the same endpoints, with the same
+ * parameters, as the Atlassian Jira REST client the plugin used up to 0.13 ({@code rest/api/latest/...}), which work
+ * on Jira Server 7+, Data Center and Cloud.
+ */
+public final class HttpJiraClient implements JiraClient {
+
+    /** Default time allowed to connect to Jira. */
+    public static final Duration DEFAULT_CONNECT_TIMEOUT = Duration.ofSeconds(30);
+    /** Default time allowed for one request. */
+    public static final Duration DEFAULT_REQUEST_TIMEOUT = Duration.ofSeconds(60);
+
+    private static final String API = "rest/api/latest/";
+
+    private final URI root;
+    private final String authorization;
+    private final Duration requestTimeout;
+    private final HttpClient http;
+
+    /**
+     * @param root the Jira site root, such as {@code https://jira.example.com/jira}
+     * @param authorization the Authorization header value: {@link #basic} or {@link #bearer}
+     */
+    public HttpJiraClient(URI root, String authorization, Duration connectTimeout, Duration requestTimeout) {
+        String base = Objects.requireNonNull(root, "root").toString();
+        this.root = URI.create(base.endsWith("/") ? base : base + "/");
+        this.authorization = Objects.requireNonNull(authorization, "authorization");
+        this.requestTimeout = requestTimeout != null ? requestTimeout : DEFAULT_REQUEST_TIMEOUT;
+        this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(connectTimeout != null ? connectTimeout : DEFAULT_CONNECT_TIMEOUT)
+                .followRedirects(HttpClient.Redirect.NORMAL).proxy(ProxySelector.getDefault()).build();
+    }
+
+    /** HTTP Basic: username and password, or a Jira Cloud account e-mail and API token. */
+    public static String basic(String username, String secret) {
+        return "Basic " + Base64.getEncoder()
+                .encodeToString((username + ":" + secret).getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** A Jira Data Center / Server personal access token. Jira Cloud API tokens use {@link #basic} instead. */
+    public static String bearer(String token) {
+        return "Bearer " + token;
+    }
+
+    @Override
+    public List<JiraVersion> versions(String projectKey) {
+        return JiraJson.versions(send("GET", resolve(API + "project/" + segment(projectKey), null), null)
+                .path("versions"));
+    }
+
+    @Override
+    public JiraVersion createVersion(String projectKey, String name, String description) {
+        ObjectNode body = JiraJson.MAPPER.createObjectNode();
+        body.put("name", name);
+        body.put("project", projectKey);
+        if ( description != null ) {
+            body.put("description", description);
+        }
+        body.put("released", false);
+        body.put("archived", false);
+        return JiraJson.version(send("POST", resolve(API + "version", null), body));
+    }
+
+    @Override
+    public JiraVersion releaseVersion(String projectKey, JiraVersion version, LocalDate releaseDate) {
+        ObjectNode body = JiraJson.MAPPER.createObjectNode();
+        body.put("project", projectKey);
+        body.put("name", version.name());
+        if ( version.description() != null ) {
+            body.put("description", version.description());
+        }
+        body.put("releaseDate", releaseDate.toString());
+        body.put("archived", version.archived());
+        body.put("released", true);
+        URI target = version.self() != null ? version.self() : resolve(API + "version/" + version.id(), null);
+        return JiraJson.version(send("PUT", target, body));
+    }
+
+    @Override
+    public void setFixVersions(String issueKey, List<Long> versionIds) {
+        ObjectNode body = JiraJson.MAPPER.createObjectNode();
+        ArrayNode fixVersions = body.putObject("fields").putArray("fixVersions");
+        for ( Long id : versionIds ) {
+            fixVersions.addObject().put("id", String.valueOf(id));
+        }
+        send("PUT", resolve(API + "issue/" + segment(issueKey), null), body);
+    }
+
+    @Override
+    public SearchPage searchServer(String jql, int startAt, int maxResults) {
+        Map<String, String> query = new LinkedHashMap<>();
+        query.put("jql", jql);
+        query.put("maxResults", String.valueOf(maxResults));
+        query.put("startAt", String.valueOf(startAt));
+        query.put("expand", "names");
+        return JiraJson.serverPage(send("GET", resolve(API + "search", query), null));
+    }
+
+    @Override
+    public SearchPage searchCloud(String jql, String nextPageToken, int maxResults) {
+        Map<String, String> query = new LinkedHashMap<>();
+        query.put("jql", jql);
+        query.put("maxResults", String.valueOf(maxResults));
+        query.put("fields", "*navigable");
+        query.put("expand", "names");
+        if ( nextPageToken != null ) {
+            query.put("nextPageToken", nextPageToken);
+        }
+        return JiraJson.cloudPage(send("GET", resolve(API + "search/jql", query), null));
+    }
+
+    private URI resolve(String path, Map<String, String> query) {
+        String q = query == null ? "" : "?" + query.entrySet().stream()
+                .map(e -> encode(e.getKey()) + "=" + encode(e.getValue())).collect(Collectors.joining("&"));
+        return root.resolve(path + q);
+    }
+
+    private static String segment(String value) {
+        return encode(value);
+    }
+
+    private static String encode(String value) {
+        return URLEncoder.encode(value, StandardCharsets.UTF_8).replace("+", "%20");
+    }
+
+    private JsonNode send(String method, URI uri, JsonNode body) {
+        HttpRequest.Builder request = HttpRequest.newBuilder(uri).timeout(requestTimeout)
+                .header("Authorization", authorization).header("Accept", "application/json")
+                .header("User-Agent", "jira-maven-plugin");
+        if ( body != null ) {
+            request.header("Content-Type", "application/json")
+                    .method(method, HttpRequest.BodyPublishers.ofString(body.toString(), StandardCharsets.UTF_8));
+        } else {
+            request.method(method, HttpRequest.BodyPublishers.noBody());
+        }
+
+        HttpResponse<String> response;
+        try {
+            response = http.send(request.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new JiraException("Could not reach Jira (" + method + " " + uri + "): " + e, e);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new JiraException("Interrupted while calling Jira (" + method + " " + uri + ")", e);
+        }
+
+        int status = response.statusCode();
+        if ( status < 200 || status > 299 ) {
+            throw new JiraException(status, JiraJson.errorMessage(response.body()));
+        }
+        try {
+            return JiraJson.parse(response.body());
+        } catch (JacksonException e) {
+            throw new JiraException("Jira answered " + method + " " + uri + " with something that is not JSON. "
+                    + "Check that the Jira URL points at Jira.", e);
+        }
+    }
+}

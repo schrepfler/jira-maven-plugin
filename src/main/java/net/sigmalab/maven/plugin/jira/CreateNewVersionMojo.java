@@ -5,12 +5,8 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.ProjectRestClient;
-import com.atlassian.jira.rest.client.api.VersionRestClient;
-import com.atlassian.jira.rest.client.api.domain.Project;
-import com.atlassian.jira.rest.client.api.domain.Version;
-import com.atlassian.jira.rest.client.api.domain.input.VersionInput;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 
 /**
  * Goal that creates a version in a JIRA project. NOTE: REST API access must be
@@ -65,30 +61,24 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
     }
 
     @Override
-    public void doExecute(JiraRestClient restClient) throws MojoFailureException {
+    public void doExecute(JiraClient client) throws MojoFailureException {
         // Validate mojo-specific parameters
         validateMojoParameters();
         
         String newVersionName = computeVersionName();
         getLog().debug(String.format("Name of version to be created == [%s]", newVersionName));
 
-        ProjectRestClient projectRestClient = restClient.getProjectClient();
-        VersionRestClient versionRestClient = restClient.getVersionRestClient();
-        
-        Project project = projectRestClient.getProject(getJiraProjectKey()).claim();
-
-        Iterable<Version> projectVersions = project.getVersions();
+        Iterable<JiraVersion> projectVersions = client.versions(getJiraProjectKey());
 
         if ( versionAlreadyExists(projectVersions, newVersionName) ) {
             getLog().warn(String.format("Version %s already exists in %s. Nothing to do.", newVersionName, getSettingsKey()));
             return;
         }
 
-        VersionInput newVersion = VersionInput.create(getJiraProjectKey(), newVersionName, versionDescription, null, false, false);
-        getLog().debug(String.format("New version description: [%s]", newVersion.getDescription()));
+        getLog().debug(String.format("New version description: [%s]", versionDescription));
 
-        Version created = versionRestClient.createVersion(newVersion).claim();
-        getLog().info(String.format("Version created in %s for project key [%s] : %s", getSettingsKey(), getJiraProjectKey(), created.getName()));
+        JiraVersion created = client.createVersion(getJiraProjectKey(), newVersionName, versionDescription);
+        getLog().info(String.format("Version created in %s for project key [%s] : %s", getSettingsKey(), getJiraProjectKey(), created.name()));
     }
 
     /**
@@ -98,10 +88,10 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
      * @param newDevVersion
      * @return
      */
-    private boolean versionAlreadyExists(Iterable<Version> remoteVersions, String newDevVersion) {
+    private boolean versionAlreadyExists(Iterable<JiraVersion> remoteVersions, String newDevVersion) {
         if ( remoteVersions != null ) {
-            for ( Version remoteVersion : remoteVersions ) {
-                if ( remoteVersion.getName().equalsIgnoreCase(newDevVersion) ) {
+            for ( JiraVersion remoteVersion : remoteVersions ) {
+                if ( remoteVersion.name().equalsIgnoreCase(newDevVersion) ) {
                     return true;
                 }
             }

@@ -6,7 +6,7 @@
     <artifactId>jira-maven-plugin</artifactId>
     <packaging>maven-plugin</packaging>
     <name>Maven Jira Plugin</name>
-    <version>0.13.1-SNAPSHOT</version>
+    <version>0.14.0-SNAPSHOT</version>
     <description>This maven plugin contains MOJOs to ease integration with Jira</description>
     <url>https://github.com/schrepfler/jira-maven-plugin</url>
 
@@ -28,7 +28,6 @@
         <maven.cyclonedx.plugin.version>2.9.1</maven.cyclonedx.plugin.version>
         <license.maven.plugin.version>2.7.0</license.maven.plugin.version>
         <versions.maven.plugin.version>2.19.1</versions.maven.plugin.version>
-        <fugue.version>6.1.2</fugue.version>
         <maven.version>3.9.11</maven.version>
         <gitflow.maven.plugin.version>1.21.0</gitflow.maven.plugin.version>
         <maven.clean.plugin.version>3.5.0</maven.clean.plugin.version>
@@ -46,37 +45,11 @@
         <junit.version>6.1.3</junit.version>
         <hamcrest.version>3.0</hamcrest.version>
         <wiremock.version>3.13.2</wiremock.version>
-        <jira-rest-java-client-core.version>8.0.1</jira-rest-java-client-core.version>
+        <jackson.version>3.3.0</jackson.version>
         <maven.failsafe.plugin.version>3.5.4</maven.failsafe.plugin.version>
         <maven.invoker.plugin.version>3.10.1</maven.invoker.plugin.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     </properties>
-
-    <repositories>
-
-        <!-- this library and fugue will be provided as jars exclusively as it is not available in maven central and
-        I want this plugin to be independent on Atlassian's maven repositories. Leaving this comment to preserve this decision
-        and for people to know where they can download and validate fugue -->
-        <repository>
-            <id>atlassian-public</id>
-            <url>https://packages.atlassian.com/maven/repository/public</url>
-            <releases>
-                <enabled>true</enabled>
-                <checksumPolicy>warn</checksumPolicy>
-            </releases>
-        </repository>
-    </repositories>
-
-    <pluginRepositories>
-        <pluginRepository>
-            <id>atlassian-public</id>
-            <url>https://packages.atlassian.com/maven/repository/public</url>
-            <releases>
-                <enabled>true</enabled>
-                <checksumPolicy>warn</checksumPolicy>
-            </releases>
-        </pluginRepository>
-    </pluginRepositories>
 
     <prerequisites>
         <maven>3.9.5</maven>
@@ -138,18 +111,11 @@
 
     <dependencies>
 
-        <!-- https://mvnrepository.com/artifact/com.atlassian.jira/jira-rest-java-client-core -->
+        <!-- JSON for the Jira REST API (Jackson 3 needs Java 17) -->
         <dependency>
-            <groupId>com.atlassian.jira</groupId>
-            <artifactId>jira-rest-java-client-core</artifactId>
-            <version>${jira-rest-java-client-core.version}</version>
-        </dependency>
-
-        <!-- required https://github.com/schrepfler/jira-maven-plugin/issues/59 -->
-        <dependency>
-            <groupId>io.atlassian.fugue</groupId>
-            <artifactId>fugue</artifactId>
-            <version>${fugue.version}</version>
+            <groupId>tools.jackson.core</groupId>
+            <artifactId>jackson-databind</artifactId>
+            <version>${jackson.version}</version>
         </dependency>
 
         <dependency>
@@ -467,8 +433,8 @@
                                     <message>Maven 3.9.5 or newer is required to build this plugin.</message>
                                 </requireMavenVersion>
                                 <requireJavaVersion>
-                                    <version>[25,)</version>
-                                    <message>Java 25 or newer is required: the Atlassian Jira REST client 8.x is built for Java 25.</message>
+                                    <version>[17,)</version>
+                                    <message>Java 17 or newer is required.</message>
                                 </requireJavaVersion>
                                 <requirePluginVersions>
                                     <message>Every plugin must declare a version so builds and releases are reproducible.</message>
@@ -483,7 +449,7 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <configuration>
-                    <release>25</release>
+                    <release>17</release>
                 </configuration>
             </plugin>
 

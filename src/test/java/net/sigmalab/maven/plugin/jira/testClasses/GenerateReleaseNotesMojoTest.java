@@ -2,51 +2,31 @@ package net.sigmalab.maven.plugin.jira.testClasses;
 
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
-import static org.mockito.AdditionalMatchers.or;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.isNull;
 
 import java.io.File;
-import java.util.Arrays;
-import java.util.Collections;
-import java.util.Set;
-
 import java.nio.file.Files;
+import java.util.List;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
 
-import io.atlassian.util.concurrent.Promise;
-
-import com.atlassian.jira.rest.client.api.IssueRestClient;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.SearchRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.atlassian.jira.rest.client.api.domain.SearchResult;
-
 import net.sigmalab.maven.plugin.jira.GenerateReleaseNotesMojo;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.SearchPage;
 
 public class GenerateReleaseNotesMojoTest {
     private static final String RELEASE_VERSION = "3.3.2.SR1";
 
-    private static final Issue[] ISSUE_ARRAY = new Issue[] { new Issue("Dummy Issue", null, "DUMMY-1", null, null, null, null, "Dummy Issue Description", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, Collections.emptySet()),
-                                                             new Issue("Dummy Issue", null, "DUMMY-4", null, null, null, null, "Dummy Issue Description", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, Collections.emptySet()),
-                                                             new Issue("Dummy Issue", null, "DUMMY-3", null, null, null, null, "Dummy Issue Description", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, Collections.emptySet()),
-                                                             new Issue("Dummy Issue", null, "DUMMY-2", null, null, null, null, "Dummy Issue Description", null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, Collections.emptySet()) };
-
-    private static final Iterable<Issue> ISSUES = Arrays.asList(ISSUE_ARRAY);
-
-    private static final Issue DUMMY_ISSUE = new Issue("Dummy Issue", null, "ISSUE-1", null, null, null,
-                                                       null, "Dummy Issue Description", null, null, null, null,
-                                                       null, null, null, null, null, null, null, null,
-                                                       null, null, null, null, null, null, null, null,
-                                                       null, null, null, null, Collections.emptySet());
+    private static final List<JiraIssue> ISSUES = List.of(JiraIssue.of("DUMMY-1", "Dummy Issue"),
+            JiraIssue.of("DUMMY-4", "Dummy Issue"), JiraIssue.of("DUMMY-3", "Dummy Issue"),
+            JiraIssue.of("DUMMY-2", "Dummy Issue"));
 
     private GenerateReleaseNotesMojo releaseNoteMojo;
 
-    @SuppressWarnings("unchecked")
     @BeforeEach
     public void setUp() throws Exception {
         releaseNoteMojo = new GenerateReleaseNotesMojo();
@@ -63,32 +43,10 @@ public class GenerateReleaseNotesMojoTest {
         releaseNoteMojo.setJqlTemplate("project = ''{0}'' AND fixVersion = ''{1}''");
         
 
-        JiraRestClient mockJiraRestClient = Mockito.mock(JiraRestClient.class);
-
-        /*
-         * return restClient.getSearchClient().searchJql(jql, maxIssues, 0).claim().getIssues();
-         */
-        SearchRestClient mockSearchClient = Mockito.mock(SearchRestClient.class);
-        Mockito.when(mockJiraRestClient.getSearchClient()).thenReturn(mockSearchClient);
-
-        Promise<SearchResult> mockSearchPromise = (Promise<SearchResult>) Mockito.mock(Promise.class);
-        Mockito.when(mockSearchClient.searchJql(anyString(), anyInt(), anyInt(), (Set<String>)or(isNull(), any(Set.class)))).thenReturn(mockSearchPromise);
-
-        SearchResult mockSearchResult = Mockito.mock(SearchResult.class);
-        Mockito.when(mockSearchPromise.claim()).thenReturn(mockSearchResult);
-        Mockito.when(mockSearchResult.getIssues()).thenReturn(ISSUES);
-
-        /*
-         * Issue fullIssue = issueClient.getIssue(basicIssue.getKey()).claim();
-         */
-        IssueRestClient mockIssueClient = Mockito.mock(IssueRestClient.class);
-        Mockito.when(mockJiraRestClient.getIssueClient()).thenReturn(mockIssueClient);
-
-        Promise<Issue> mockIssuePromise = (Promise<Issue>) Mockito.mock(Promise.class);
-        Mockito.when(mockIssueClient.getIssue(anyString())).thenReturn(mockIssuePromise);
-        Mockito.when(mockIssuePromise.claim()).thenReturn(DUMMY_ISSUE);
-        
-        releaseNoteMojo.setJiraRestClient(mockJiraRestClient);
+        JiraClient client = Mockito.mock(JiraClient.class);
+        Mockito.when(client.searchServer(anyString(), anyInt(), anyInt()))
+                .thenReturn(new SearchPage(ISSUES, ISSUES.size(), null));
+        releaseNoteMojo.setJiraClient(client);
     }
 
     

@@ -27,13 +27,12 @@ import org.codehaus.plexus.util.xml.Xpp3Dom;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.atlassian.httpclient.api.Request;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.RestClientException;
+import net.sigmalab.maven.plugin.jira.client.HttpJiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
 
 import net.sigmalab.maven.plugin.jira.AbstractJiraMojo;
 import net.sigmalab.maven.plugin.jira.JiraCredentials;
-import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
 /**
  * Error handling, settings.xml credentials, authentication choice and client lifecycle of {@link AbstractJiraMojo}.
@@ -42,18 +41,18 @@ public class AbstractJiraMojoTest {
 
     private static final String SERVER_ID = "jira";
 
-    private JiraRestClient client;
+    private JiraClient client;
 
     @BeforeEach
     public void setUp() {
-        client = mock(JiraRestClient.class);
+        client = mock(JiraClient.class);
     }
 
     /** A mojo whose goal throws the given exception. */
     private static AbstractJiraMojo failingWith(RuntimeException failure) {
         AbstractJiraMojo mojo = new AbstractJiraMojo() {
             @Override
-            public void doExecute(JiraRestClient restClient) throws MojoFailureException {
+            public void doExecute(JiraClient jiraClient) throws MojoFailureException {
                 throw failure;
             }
         };
@@ -92,10 +91,10 @@ public class AbstractJiraMojoTest {
 
     @Test
     public void jiraHttpErrorFailsTheBuild() {
-        AbstractJiraMojo mojo = failingWith(new RestClientException(new RuntimeException("Unauthorized"), 401));
+        AbstractJiraMojo mojo = failingWith(new JiraException(401, "Unauthorized"));
         mojo.setJiraUser("user");
         mojo.setJiraPassword("password");
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         try {
             mojo.execute();
@@ -103,7 +102,7 @@ public class AbstractJiraMojoTest {
         } catch (MojoExecutionException e) {
             assertThat(e.getMessage(), containsString("HTTP 401"));
             assertThat(e.getMessage(), containsString("Check the Jira credentials"));
-            assertThat(e.getCause(), instanceOf(RestClientException.class));
+            assertThat(e.getCause(), instanceOf(JiraException.class));
         } catch (MojoFailureException e) {
             fail("Expected MojoExecutionException, got " + e);
         }
@@ -114,7 +113,7 @@ public class AbstractJiraMojoTest {
         AbstractJiraMojo mojo = failingWith(new IllegalStateException("connection reset"));
         mojo.setJiraUser("user");
         mojo.setJiraPassword("password");
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         try {
             mojo.execute();
@@ -132,7 +131,7 @@ public class AbstractJiraMojoTest {
         configure(mojo);
         mojo.setJiraUser("user");
         mojo.setJiraPassword("password");
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 
@@ -142,7 +141,7 @@ public class AbstractJiraMojoTest {
     @Test
     public void skipDoesNothing() throws Exception {
         AbstractJiraMojo mojo = failingWith(new IllegalStateException("must not run"));
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
         mojo.setSkip(true);
 
         mojo.execute();
@@ -157,7 +156,7 @@ public class AbstractJiraMojoTest {
         TestAbstractJiraMojo mojo = new TestAbstractJiraMojo();
         configure(mojo);
         mojo.setSettings(settingsWith(server("user", null, "settings-token")));
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 
@@ -172,7 +171,7 @@ public class AbstractJiraMojoTest {
         TestAbstractJiraMojo mojo = new TestAbstractJiraMojo();
         configure(mojo);
         mojo.setSettings(settingsWith(server("user", "server-password", "settings-token")));
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 
@@ -189,7 +188,7 @@ public class AbstractJiraMojoTest {
         TestAbstractJiraMojo mojo = new TestAbstractJiraMojo();
         configure(mojo);
         mojo.setSettings(settingsWith(server));
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 
@@ -205,7 +204,7 @@ public class AbstractJiraMojoTest {
         mojo.setJiraUser("pom-user");
         mojo.setJiraPassword("pom-password");
         mojo.setSettings(settingsWith(server("user", null, "settings-token")));
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 
@@ -232,7 +231,7 @@ public class AbstractJiraMojoTest {
         configure(mojo);
         mojo.setSettingsDecrypter(decrypter);
         mojo.setSettings(settingsWith(server("user", null, "{encrypted-token}")));
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 
@@ -263,12 +262,9 @@ public class AbstractJiraMojoTest {
     }
 
     @Test
-    public void bearerHandlerSetsAuthorizationHeader() {
-        Request.Builder builder = mock(Request.Builder.class);
-
-        new BearerTokenAuthenticationHandler("secret-token").configure(builder);
-
-        verify(builder).setHeader("Authorization", "Bearer secret-token");
+    public void authorizationHeaders() {
+        assertThat(HttpJiraClient.bearer("secret-token"), is("Bearer secret-token"));
+        assertThat(HttpJiraClient.basic("user", "password"), is("Basic dXNlcjpwYXNzd29yZA=="));
     }
 
     @Test
@@ -279,7 +275,7 @@ public class AbstractJiraMojoTest {
         Settings settings = new Settings();
         settings.setServers(Collections.emptyList());
         mojo.setSettings(settings);
-        mojo.setJiraRestClient(client);
+        mojo.setJiraClient(client);
 
         mojo.execute();
 

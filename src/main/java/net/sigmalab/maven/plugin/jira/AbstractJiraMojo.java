@@ -1,8 +1,8 @@
 package net.sigmalab.maven.plugin.jira;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -23,20 +23,15 @@ import org.apache.maven.settings.crypto.DefaultSettingsDecryptionRequest;
 import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 
-import com.atlassian.jira.rest.client.api.AuthenticationHandler;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.RestClientException;
-import com.atlassian.jira.rest.client.auth.BasicHttpAuthenticationHandler;
-import com.atlassian.jira.rest.client.internal.async.AsynchronousHttpClientFactory;
-import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClient;
-import com.atlassian.jira.rest.client.internal.async.DisposableHttpClient;
+import net.sigmalab.maven.plugin.jira.client.HttpJiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
 
-import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
 import javax.inject.Inject;
 
 /**
- * This class allows the use of {@link JiraRestClient} in JIRA Actions
+ * This class allows the use of {@link JiraClient} in JIRA Actions
  * 
  * @author george
  * @author schrepfler
@@ -136,7 +131,15 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     @Parameter(defaultValue = "project")
     protected String scope;
 
-    private JiraRestClient jiraRestClient;
+    /** Seconds allowed to connect to Jira. */
+    @Parameter(property = "jira.connectTimeout", defaultValue = "30")
+    protected int connectTimeout = 30;
+
+    /** Seconds allowed for each Jira request. */
+    @Parameter(property = "jira.requestTimeout", defaultValue = "60")
+    protected int requestTimeout = 60;
+
+    private JiraClient jiraClient;
 
     private JiraConnectionConfig connectionConfig;
 
@@ -275,15 +278,15 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         // Only a client this mojo creates is closed here; an injected one belongs to the caller.
         boolean ownsClient = false;
         try {
-            if ( jiraRestClient == null ) {
-                jiraRestClient = createClient(connectionConfig.getCredentials());
+            if ( jiraClient == null ) {
+                jiraClient = createClient(connectionConfig.getCredentials());
                 ownsClient = true;
             }
 
             log.debug("Starting execution ...");
-            doExecute(jiraRestClient);
+            doExecute(jiraClient);
             log.debug("All done!");
-        } catch (RestClientException e) {
+        } catch (JiraException e) {
             throw new MojoExecutionException(describe(e), e);
         } catch (URISyntaxException e) {
             throw new MojoExecutionException("Invalid JIRA URL: " + jiraURL, e);
@@ -296,23 +299,22 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         }
     }
 
-    private JiraRestClient createClient(JiraCredentials credentials) throws URISyntaxException {
+    private JiraClient createClient(JiraCredentials credentials) throws URISyntaxException {
         URI rootURI = computeRootURI(jiraURL);
 
-        AuthenticationHandler authentication;
+        String authorization;
         if ( credentials.usesBearerToken() ) {
             getLog().debug("Authenticating with a bearer personal access token");
-            authentication = new BearerTokenAuthenticationHandler(credentials.getPersonalAccessToken().get());
+            authorization = HttpJiraClient.bearer(credentials.getPersonalAccessToken().get());
         } else {
             String secret = credentials.getPersonalAccessToken().orElseGet(() -> credentials.getPassword().get());
             getLog().debug("Authenticating with HTTP Basic authentication");
-            authentication = new BasicHttpAuthenticationHandler(credentials.getUsername().get(), secret);
+            authorization = HttpJiraClient.basic(credentials.getUsername().get(), secret);
         }
 
-        boolean cloud = isJiraCloud();
-        getLog().debug("Jira deployment: " + (cloud ? "Cloud" : "Server / Data Center"));
-        DisposableHttpClient httpClient = new AsynchronousHttpClientFactory().createClient(rootURI, authentication);
-        return new AsynchronousJiraRestClient(rootURI, httpClient, cloud);
+        getLog().debug("Jira deployment: " + (isJiraCloud() ? "Cloud" : "Server / Data Center"));
+        return new HttpJiraClient(rootURI, authorization, Duration.ofSeconds(Math.max(1, connectTimeout)),
+                Duration.ofSeconds(Math.max(1, requestTimeout)));
     }
 
     /**
@@ -346,19 +348,17 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
 
     private void closeClient() {
         try {
-            jiraRestClient.close();
-        } catch (IOException e) {
-            getLog().warn("Failed to close the Jira REST client: " + e.getMessage());
+            jiraClient.close();
         } finally {
-            jiraRestClient = null;
+            jiraClient = null;
         }
     }
 
-    private String describe(RestClientException e) {
-        String status = e.getStatusCode().isPresent() ? "HTTP " + e.getStatusCode().get() : "no HTTP status";
+    private String describe(JiraException e) {
+        String status = e.status().isPresent() ? "HTTP " + e.status().getAsInt() : "no HTTP status";
         String hint = "";
-        if ( e.getStatusCode().isPresent() ) {
-            int code = e.getStatusCode().get();
+        if ( e.status().isPresent() ) {
+            int code = e.status().getAsInt();
             if ( code == 401 ) {
                 hint = " Check the Jira credentials.";
             } else if ( code == 403 ) {
@@ -374,7 +374,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         return new URI(JiraUrl.parse(url).root());
     }
 
-    public abstract void doExecute(JiraRestClient restClient) throws MojoFailureException;
+    public abstract void doExecute(JiraClient jiraClient) throws MojoFailureException;
 
     /**
      * Decrypts a value encrypted with {@code mvn --encrypt-password}; plain values are returned unchanged.
@@ -452,8 +452,17 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         this.settingsKey = settingsKey;
     }
 
-    public void setJiraRestClient(JiraRestClient jiraRestClient) {
-        this.jiraRestClient = jiraRestClient;
+    /** Uses this client instead of connecting to {@link #jiraURL}; the caller keeps ownership of it. */
+    public void setJiraClient(JiraClient jiraClient) {
+        this.jiraClient = jiraClient;
+    }
+
+    public void setConnectTimeout(int connectTimeout) {
+        this.connectTimeout = connectTimeout;
+    }
+
+    public void setRequestTimeout(int requestTimeout) {
+        this.requestTimeout = requestTimeout;
     }
 
     /**
@@ -461,11 +470,11 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
      *
      * @throws MojoFailureException when Jira rejects the classic search because it is Jira Cloud
      */
-    IssueSearch.Found searchIssues(JiraRestClient restClient, String jql, int maxIssues) throws MojoFailureException {
+    IssueSearch.Found searchIssues(JiraClient client, String jql, int maxIssues) throws MojoFailureException {
         boolean cloud = isJiraCloud();
         try {
-            return IssueSearch.search(restClient, cloud, jql, maxIssues);
-        } catch (RestClientException e) {
+            return IssueSearch.search(client, cloud, jql, maxIssues);
+        } catch (JiraException e) {
             if ( !cloud && IssueSearch.isRemovedSearchApi(e) ) {
                 throw new MojoFailureException("Jira rejected the classic search API, which Jira Cloud has removed. "
                         + "If " + getJiraURL() + " is a Jira Cloud site, set <jiraDeployment>cloud</jiraDeployment> "

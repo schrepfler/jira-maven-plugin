@@ -1,19 +1,15 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
+import java.util.List;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
+
 import org.junit.jupiter.api.AfterEach;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Project;
-import com.atlassian.jira.rest.client.api.domain.Version;
-import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.atlassian.jira.rest.client.api.SearchRestClient;
-import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClientFactory;
-import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
-import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 
@@ -26,8 +22,8 @@ public abstract class AbstractJiraIntegrationTest {
     protected static String JIRA_PAT;
     protected static String JIRA_PROJECT_KEY;
     
-    protected JiraRestClient jiraRestClient;
-    protected Project jiraProject;
+    protected LiveJira jira;
+    protected List<JiraVersion> jiraVersions;
     
     @BeforeAll
     public static void setupEnvironment() {
@@ -72,59 +68,30 @@ public abstract class AbstractJiraIntegrationTest {
     @BeforeEach
     public void setUp() throws Exception {
         // Create Jira client
-        AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
-        
-        if (JIRA_PAT != null) {
-            // Same rules as the plugin: a token with a username is sent as Basic auth (Jira Cloud
-            // API token), a token on its own as a bearer token (Jira Data Center PAT).
-            jiraRestClient = JIRA_USERNAME != null
-                ? factory.createWithBasicHttpAuthentication(new URI(JIRA_URL), JIRA_USERNAME, JIRA_PAT)
-                : factory.createWithAuthenticationHandler(new URI(JIRA_URL), new BearerTokenAuthenticationHandler(JIRA_PAT));
-        } else {
-            jiraRestClient = factory.createWithBasicHttpAuthentication(
-                new URI(JIRA_URL),
-                JIRA_USERNAME,
-                JIRA_PASSWORD
-            );
-        }
-        
-        // Get project information
-        jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
+        jira = LiveJira.connect(JIRA_URL, JIRA_USERNAME, JIRA_PASSWORD, JIRA_PAT);
+
+        jiraVersions = jira.versions(JIRA_PROJECT_KEY);
     }
     
     @AfterEach
     public void tearDown() {
-        try {
-            // Perform cleanup operations first
-            // Individual cleanup methods handle their own exceptions
-        } finally {
-            // Always close client, even if cleanup fails
-            if (jiraRestClient != null) {
-                try {
-                    jiraRestClient.close();
-                } catch (IOException e) {
-                    System.err.println("Error closing Jira REST client: " + e.getMessage());
-                }
-            }
-        }
+        jira = null;
     }
     
     // Helper methods for test cleanup
     protected void cleanupTestVersions(String versionPrefix) {
-        if (jiraProject == null) {
-            System.err.println("Cannot cleanup versions: jiraProject is null");
+        if (jira == null) {
             return;
         }
         
         try {
-            for (Version version : jiraProject.getVersions()) {
-                if (version.getName().startsWith(versionPrefix)) {
+            for (JiraVersion version : jira.versions(JIRA_PROJECT_KEY)) {
+                if (version.name().startsWith(versionPrefix)) {
                     try {
-                        jiraRestClient.getVersionRestClient()
-                            .removeVersion(version.getSelf(), null, null).claim();
-                        System.out.println("Cleaned up test version: " + version.getName());
+                        jira.deleteVersion(version);
+                        System.out.println("Cleaned up test version: " + version.name());
                     } catch (Exception e) {
-                        System.err.println("Failed to cleanup version " + version.getName() + ": " + e.getMessage());
+                        System.err.println("Failed to cleanup version " + version.name() + ": " + e.getMessage());
                         // Continue with other versions
                     }
                 }
@@ -137,15 +104,12 @@ public abstract class AbstractJiraIntegrationTest {
     protected void cleanupTestIssues(String summaryPrefix) {
         try {
             String jql = "project = " + JIRA_PROJECT_KEY + " AND summary ~ \"" + summaryPrefix + "\"";
-            SearchRestClient searchClient = jiraRestClient.getSearchClient();
-            Iterable<Issue> issues = searchClient.searchJql(jql).claim().getIssues();
-            
-            for (Issue issue : issues) {
+            for (JiraIssue issue : jira.search(jql)) {
                 try {
-                    jiraRestClient.getIssueClient().deleteIssue(issue.getKey(), true).claim();
-                    System.out.println("Cleaned up test issue: " + issue.getKey());
+                    jira.deleteIssue(issue.key());
+                    System.out.println("Cleaned up test issue: " + issue.key());
                 } catch (Exception e) {
-                    System.err.println("Failed to cleanup issue " + issue.getKey() + ": " + e.getMessage());
+                    System.err.println("Failed to cleanup issue " + issue.key() + ": " + e.getMessage());
                     // Continue with other issues
                 }
             }

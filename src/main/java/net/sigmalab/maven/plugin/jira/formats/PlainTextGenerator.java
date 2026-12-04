@@ -1,15 +1,14 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 
 public class PlainTextGenerator extends Generator {
     static final String HORIZONTAL_RULE = "==============================";
 
     
-    public PlainTextGenerator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
-        super(r, i, u, b, a);
+    public PlainTextGenerator(Iterable<JiraIssue> i, String u, String b, String a) {
+        super(i, u, b, a);
     }
 
     @Override
@@ -28,13 +27,13 @@ public class PlainTextGenerator extends Generator {
     }
 
     @Override
-    public String addRow(Issue i) {
+    public String addRow(JiraIssue i) {
         StringBuilder row = new StringBuilder();
         for ( IssueColumns.Column column : getColumns() ) {
             if ( row.length() > 0 ) {
                 row.append('\t');
             }
-            row.append(column.isKey() ? "[" + i.getKey() + "]" : column.text(i).replaceAll("\\R", " "));
+            row.append(column.isKey() ? "[" + i.key() + "]" : column.text(i).replaceAll("\\R", " "));
         }
         return row.toString();
     }

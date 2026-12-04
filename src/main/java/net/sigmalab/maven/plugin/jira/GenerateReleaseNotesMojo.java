@@ -17,8 +17,8 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 
 import net.sigmalab.maven.plugin.jira.commits.CommitHistory;
 import net.sigmalab.maven.plugin.jira.commits.CommitReport;
@@ -203,36 +203,35 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     }
 
     @Override
-    public void doExecute(JiraRestClient jiraRestClient) throws MojoFailureException {
+    public void doExecute(JiraClient client) throws MojoFailureException {
         // Validate mojo-specific parameters
         validateMojoParameters();
         
         getLog().info("Generating release note ...");
         
-        List<Issue> issues = getIssues(jiraRestClient);
+        List<JiraIssue> issues = getIssues(client);
         getLog().info("Found " + issues.size() + " issues.");
         commitReport = commits ? readCommits(issues) : null;
 
         try {
-            output(jiraRestClient, issues);
+            output(issues);
         }
         catch ( IOException e ) {
-            throw new MojoFailureException("Unable to generate release notes", e);
+            throw new MojoFailureException("Unable to generate release notes: " + e.getMessage(), e);
         }
     }
 
     /**
      * Recover issues from JIRA based on JQL Filter, page by page, up to {@link #maxIssues}.
      * 
-     * @param restClient
      * @return
      */
-    private List<Issue> getIssues(JiraRestClient restClient) throws MojoFailureException {
+    private List<JiraIssue> getIssues(JiraClient client) throws MojoFailureException {
         String version = releaseVersion.replace("-SNAPSHOT", "");
         String jql = format(jqlTemplate, getJiraProjectKey(), version);
         getLog().info("Searching for issues matching JQL Query: " + jql);
 
-        IssueSearch.Found found = searchIssues(restClient, jql, maxIssues);
+        IssueSearch.Found found = searchIssues(client, jql, maxIssues);
         if ( found.truncated() ) {
             getLog().warn("The search matched " + found.matched() + " issues; only the first " + found.issues().size()
                     + " are in the release notes. Raise maxIssues to include more.");
@@ -243,7 +242,7 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     private CommitReport commitReport;
 
     /** The release's commits from git, or null (with a warning) when git cannot provide them. */
-    private CommitReport readCommits(List<Issue> issues) {
+    private CommitReport readCommits(List<JiraIssue> issues) {
         File directory = basedir != null ? basedir : new File(".");
         try {
             CommitHistory history = CommitHistory.in(directory);
@@ -254,7 +253,7 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
             String since = commitsSince != null && !commitsSince.trim().isEmpty() ? commitsSince.trim()
                     : history.previousTag(commitTagPattern.trim()).orElse(null);
             CommitReport report = CommitReport.of(history.commits(since), getJiraProjectKey(),
-                    issues.stream().map(Issue::getKey).collect(java.util.stream.Collectors.toList()),
+                    issues.stream().map(JiraIssue::key).collect(java.util.stream.Collectors.toList()),
                     CommitReport.parseSections(commitSections), scmUrl);
             getLog().info("Commits " + (since != null ? "since " + since : "in the whole history") + ": " + report.read()
                     + " read, " + report.shown() + " shown, " + (report.read() - report.shown())
@@ -273,11 +272,10 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     /**
      * Writes issues to output
      * 
-     * @param restClient
      * @param issues
      * @throws IOException
      */
-    private void output(JiraRestClient restClient, Iterable<Issue> issues) throws IOException {
+    private void output(Iterable<JiraIssue> issues) throws IOException {
         getLog().info("Release notes will be found in: " + targetFile);
 
         if ( issues == null ) {
@@ -297,16 +295,26 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
             try {
                 // If the format has been specified using a custom class (i.e. has dots from the package name) 
                 // then don't prepend our default package location onto the name of the class to be loaded.
-                String formatPackage = ( format.contains(".") ? "" : "net.sigmalab.maven.plugin.jira.formats" );
-                
-                Class<?> clazz = Class.forName(formatPackage + "." + format);
-                Constructor<?> constructor = clazz.getConstructor(JiraRestClient.class, Iterable.class, String.class, 
-                                                                  String.class, String.class);
-                generator = (Generator) constructor.newInstance(restClient, issues, this.getJiraURL(), beforeText, afterText);
+                String className = format.contains(".") ? format : "net.sigmalab.maven.plugin.jira.formats." + format;
+
+                Class<?> clazz = Class.forName(className);
+                Constructor<?> constructor;
+                try {
+                    constructor = clazz.getConstructor(Iterable.class, String.class, String.class, String.class);
+                } catch (NoSuchMethodException | LinkageError e) {
+                    // A format written for 0.13 or earlier takes the Atlassian Jira client, which is gone.
+                    String msg = "[" + format + "] has no constructor (Iterable<JiraIssue> issues, String jiraUrl, "
+                            + "String beforeText, String afterText). Since 0.14, release-note formats no longer get "
+                            + "the Atlassian Jira client: update the class's constructor to this signature and pass "
+                            + "the arguments to super (see Release notes > Your own format in the plugin's documentation).";
+                    getLog().error(msg);
+                    throw new IOException(msg, e);
+                }
+                generator = (Generator) constructor.newInstance(issues, this.getJiraURL(), beforeText, afterText);
                 
                 getLog().info("Using " + format + " format for release notes.");
             }
-            catch ( ClassNotFoundException | NoSuchMethodException e ) {
+            catch ( ClassNotFoundException e ) {
                 String msg = "Could not find class [" + format + "] to generate the release note.";
                 getLog().error(msg);
                 throw new IOException(msg, e);

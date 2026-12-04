@@ -1,5 +1,9 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
+import java.util.List;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
+
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 
@@ -11,7 +15,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.atlassian.jira.rest.client.api.domain.Version;
 
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 import net.sigmalab.maven.plugin.jira.GenerateReleaseNotesMojo;

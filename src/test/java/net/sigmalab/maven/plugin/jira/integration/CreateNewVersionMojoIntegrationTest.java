@@ -1,5 +1,9 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
+import java.util.List;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
+
 import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.CoreMatchers.notNullValue;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -7,7 +11,6 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 
-import com.atlassian.jira.rest.client.api.domain.Version;
 
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 
@@ -43,12 +46,12 @@ public class CreateNewVersionMojoIntegrationTest extends AbstractJiraIntegration
         mojo.execute();
         
         // Refresh project data to get updated versions
-        jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
+        jiraVersions = jira.versions(JIRA_PROJECT_KEY);
         
         // Verify the version was created
         boolean versionExists = false;
-        for (Version version : jiraProject.getVersions()) {
-            if (version.getName().equals(versionName)) {
+        for (JiraVersion version : jiraVersions) {
+            if (version.name().equals(versionName)) {
                 versionExists = true;
                 break;
             }
@@ -88,15 +91,15 @@ public class CreateNewVersionMojoIntegrationTest extends AbstractJiraIntegration
         Thread.sleep(1000);
         
         // Refresh project data to get updated versions
-        jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
+        jiraVersions = jira.versions(JIRA_PROJECT_KEY);
         
         // Verify the version was created with the expected name (without -SNAPSHOT)
         boolean versionExists = false;
         System.out.println("Looking for version: " + expectedVersionName);
         System.out.println("Available versions:");
-        for (Version version : jiraProject.getVersions()) {
-            System.out.println("  - " + version.getName());
-            if (version.getName().equals(expectedVersionName)) {
+        for (JiraVersion version : jiraVersions) {
+            System.out.println("  - " + version.name());
+            if (version.name().equals(expectedVersionName)) {
                 versionExists = true;
                 break;
             }

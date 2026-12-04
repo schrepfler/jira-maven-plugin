@@ -14,13 +14,8 @@ import org.apache.maven.plugin.logging.Log;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.ProjectRestClient;
-import com.atlassian.jira.rest.client.api.VersionRestClient;
-import com.atlassian.jira.rest.client.api.domain.Project;
-import com.atlassian.jira.rest.client.api.domain.Version;
-import io.atlassian.util.concurrent.Promise;
 
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 import net.sigmalab.maven.plugin.jira.GenerateReleaseNotesMojo;
 import net.sigmalab.maven.plugin.jira.ReleaseVersionMojo;
@@ -38,29 +33,12 @@ import java.io.File;
 public class ParameterValidationTest {
 
     private Log mockLog;
-    private JiraRestClient mockJiraRestClient;
-    private ProjectRestClient mockProjectClient;
-    private VersionRestClient mockVersionClient;
-    private Promise<Project> mockProjectPromise;
-    private Project mockProject;
+    private JiraClient mockJiraRestClient;
     
-    @SuppressWarnings("unchecked")
     @BeforeEach
     public void setUp() {
         mockLog = mock(Log.class);
-        
-        // Create mock objects for JiraRestClient
-        mockJiraRestClient = mock(JiraRestClient.class);
-        mockProjectClient = mock(ProjectRestClient.class);
-        mockVersionClient = mock(VersionRestClient.class);
-        mockProjectPromise = (Promise<Project>) mock(Promise.class);
-        mockProject = mock(Project.class);
-        
-        // Set up the mock chain
-        when(mockJiraRestClient.getProjectClient()).thenReturn(mockProjectClient);
-        when(mockJiraRestClient.getVersionRestClient()).thenReturn(mockVersionClient);
-        when(mockProjectClient.getProject(any(String.class))).thenReturn(mockProjectPromise);
-        when(mockProjectPromise.claim()).thenReturn(mockProject);
+        mockJiraRestClient = mock(JiraClient.class);
     }
     
     /**
@@ -84,8 +62,8 @@ public class ParameterValidationTest {
         
         // Don't set JIRA URL
         
-        // Set the mock JiraRestClient to avoid actual REST calls
-        mojo.setJiraRestClient(mockJiraRestClient);
+        // Set a mock JiraClient to avoid actual REST calls
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -110,8 +88,8 @@ public class ParameterValidationTest {
         // Explicitly set project key to null to test validation
         mojo.setJiraProjectKey(null);
         
-        // Set the mock JiraRestClient to avoid actual REST calls
-        mojo.setJiraRestClient(mockJiraRestClient);
+        // Set a mock JiraClient to avoid actual REST calls
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -133,8 +111,8 @@ public class ParameterValidationTest {
         
         // Don't set username
         
-        // Set the mock JiraRestClient to avoid actual REST calls
-        mojo.setJiraRestClient(mockJiraRestClient);
+        // Set a mock JiraClient to avoid actual REST calls
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -156,8 +134,8 @@ public class ParameterValidationTest {
         
         // Don't set password or PAT
         
-        // Set the mock JiraRestClient to avoid actual REST calls
-        mojo.setJiraRestClient(mockJiraRestClient);
+        // Set a mock JiraClient to avoid actual REST calls
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -179,8 +157,8 @@ public class ParameterValidationTest {
         mojo.setJiraURL("https://jira.example.com");
         mojo.setJiraProjectKey("TEST");
         
-        // Set the mock JiraRestClient to avoid actual REST calls
-        mojo.setJiraRestClient(mockJiraRestClient);
+        // Set a mock JiraClient to avoid actual REST calls
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -203,9 +181,9 @@ public class ParameterValidationTest {
         
         // Don't set development version
         
-        // Mock the JiraRestClient to avoid actual REST calls
-        JiraRestClient mockClient = mock(JiraRestClient.class);
-        mojo.setJiraRestClient(mockClient);
+        // Mock the JiraClient to avoid actual REST calls
+        JiraClient mockClient = mock(JiraClient.class);
+        mojo.setJiraClient(mockClient);
         
         // This should throw MojoFailureException
         assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
@@ -224,9 +202,9 @@ public class ParameterValidationTest {
         
         // Don't set release version and don't enable auto-discover
         
-        // Mock the JiraRestClient to avoid actual REST calls
-        JiraRestClient mockClient = mock(JiraRestClient.class);
-        mojo.setJiraRestClient(mockClient);
+        // Mock the JiraClient to avoid actual REST calls
+        JiraClient mockClient = mock(JiraClient.class);
+        mojo.setJiraClient(mockClient);
         
         // This should throw MojoFailureException
         assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
@@ -245,9 +223,9 @@ public class ParameterValidationTest {
         
         // Don't set release version
         
-        // Mock the JiraRestClient to avoid actual REST calls
-        JiraRestClient mockClient = mock(JiraRestClient.class);
-        mojo.setJiraRestClient(mockClient);
+        // Mock the JiraClient to avoid actual REST calls
+        JiraClient mockClient = mock(JiraClient.class);
+        mojo.setJiraClient(mockClient);
         
         // This should throw MojoFailureException
         assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
@@ -266,7 +244,7 @@ public class ParameterValidationTest {
         mojo.setJiraURL(""); // Empty string
         mojo.setJiraProjectKey("TEST");
         
-        mojo.setJiraRestClient(mockJiraRestClient);
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -287,7 +265,7 @@ public class ParameterValidationTest {
         mojo.setJiraURL("https://jira.example.com");
         mojo.setJiraProjectKey(""); // Empty string
         
-        mojo.setJiraRestClient(mockJiraRestClient);
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -308,7 +286,7 @@ public class ParameterValidationTest {
         mojo.setJiraURL("https://jira.example.com");
         mojo.setJiraProjectKey("TEST");
         
-        mojo.setJiraRestClient(mockJiraRestClient);
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -329,7 +307,7 @@ public class ParameterValidationTest {
         mojo.setJiraURL("https://jira.example.com");
         mojo.setJiraProjectKey("TEST");
         
-        mojo.setJiraRestClient(mockJiraRestClient);
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -350,7 +328,7 @@ public class ParameterValidationTest {
         mojo.setJiraURL("https://jira.example.com");
         mojo.setJiraProjectKey("TEST");
         
-        mojo.setJiraRestClient(mockJiraRestClient);
+        mojo.setJiraClient(mockJiraRestClient);
         
         try {
             mojo.testValidateParameters();
@@ -371,7 +349,7 @@ public class ParameterValidationTest {
         mojo.setJiraURL("https://jira.example.com");
         mojo.setJiraProjectKey("TEST");
         mojo.setJiraDeployment("on-prem");
-        mojo.setJiraRestClient(mockJiraRestClient);
+        mojo.setJiraClient(mockJiraRestClient);
 
         try {
             mojo.testValidateParameters();
@@ -395,8 +373,8 @@ public class ParameterValidationTest {
         mojo.setFinalNameUsedForVersion(true);
         // Don't set finalName - should fail validation
         
-        JiraRestClient mockClient = mock(JiraRestClient.class);
-        mojo.setJiraRestClient(mockClient);
+        JiraClient mockClient = mock(JiraClient.class);
+        mojo.setJiraClient(mockClient);
         
         assertThrows(MojoFailureException.class, () -> mojo.doExecute(mockClient));
     }

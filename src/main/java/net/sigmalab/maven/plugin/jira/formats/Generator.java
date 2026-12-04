@@ -12,18 +12,19 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import com.atlassian.jira.rest.client.api.IssueRestClient;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 
 import net.sigmalab.maven.plugin.jira.commits.CommitReport;
 import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
 import net.sigmalab.maven.plugin.jira.formats.IssueColumns.Column;
 
+/**
+ * Writes release notes in one format. A custom format is a subclass with a public constructor taking
+ * {@code (Iterable<JiraIssue> issues, String jiraUrl, String beforeText, String afterText)}, named by its full class
+ * name in the {@code format} parameter.
+ */
 public abstract class Generator {
-    private JiraRestClient restClient;
-    protected IssueRestClient issueClient;
-    private Iterable<Issue> issues;
+    private Iterable<JiraIssue> issues;
     private String jiraUrl;
     private String beforeText;
     private String afterText;
@@ -31,10 +32,14 @@ public abstract class Generator {
     private Column groupBy;
     private CommitReport commitReport;
     
-    public Generator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
-        this.restClient = r;
+    /**
+     * @param i the release's issues
+     * @param u the Jira URL, used to link issues
+     * @param b text before the issues; may be blank
+     * @param a text after the issues; may be blank
+     */
+    public Generator(Iterable<JiraIssue> i, String u, String b, String a) {
         this.issues = i;
-        this.issueClient = restClient.getIssueClient();
         this.jiraUrl = u;
         this.beforeText = b;
         this.afterText = a;
@@ -43,7 +48,7 @@ public abstract class Generator {
     public abstract String addHeader();
     public abstract String addHorizontalRule();
     public abstract String addTableHeader();
-    public abstract String addRow(Issue i);
+    public abstract String addRow(JiraIssue i);
     public abstract String addTableFooter();
     public abstract String addBeforeText();
     public abstract String addAfterText();
@@ -62,7 +67,7 @@ public abstract class Generator {
             printTable(ps, issues);
         } else {
             boolean first = true;
-            for ( Map.Entry<String, List<Issue>> group : groups().entrySet() ) {
+            for ( Map.Entry<String, List<JiraIssue>> group : groups().entrySet() ) {
                 if ( !first ) {
                     ps.println();
                 }
@@ -90,12 +95,12 @@ public abstract class Generator {
         ps.print(this.addFooter());
     }
 
-    private void printTable(PrintWriter ps, Iterable<Issue> rows) {
+    private void printTable(PrintWriter ps, Iterable<JiraIssue> rows) {
         // Deliberately *not* using println() on the table header and footer as
         // this may sometimes be empty.
         ps.print(this.addTableHeader());
         if ( rows != null ) {
-            for ( Issue issue : rows ) {
+            for ( JiraIssue issue : rows ) {
                 ps.println(addRow(issue));
             }
         }
@@ -103,10 +108,10 @@ public abstract class Generator {
     }
 
     /** Issues grouped by the {@link #setGroupBy(String) groupBy} column, in order of first appearance. */
-    private Map<String, List<Issue>> groups() {
-        Map<String, List<Issue>> groups = new LinkedHashMap<>();
+    private Map<String, List<JiraIssue>> groups() {
+        Map<String, List<JiraIssue>> groups = new LinkedHashMap<>();
         if ( issues != null ) {
-            for ( Issue issue : issues ) {
+            for ( JiraIssue issue : issues ) {
                 String value = groupBy.text(issue);
                 groups.computeIfAbsent(value.isEmpty() ? NO_GROUP : value, k -> new ArrayList<>()).add(issue);
             }
@@ -230,7 +235,7 @@ public abstract class Generator {
     }
 
     /** All issues in the release notes. */
-    protected Iterable<Issue> getIssues() {
+    protected Iterable<JiraIssue> getIssues() {
         return issues;
     }
 
@@ -239,8 +244,8 @@ public abstract class Generator {
     }
 
     /** The issue summary, or an empty string when the issue has none. */
-    protected static String summaryOf(Issue i) {
-        return i.getSummary() != null ? i.getSummary() : "";
+    protected static String summaryOf(JiraIssue i) {
+        return i.summary() != null ? i.summary() : "";
     }
 
     public String getBeforeText() {
@@ -251,8 +256,8 @@ public abstract class Generator {
         return afterText;
     }
     
-    protected String computeIssueUrl(Issue i) {
+    protected String computeIssueUrl(JiraIssue i) {
         // The Jira URL may be the site root or any project link (/browse/KEY, /projects/KEY, ...).
-        return JiraUrl.parse(jiraUrl).issueUrl(i.getKey());
+        return JiraUrl.parse(jiraUrl).issueUrl(i.key());
     }
 }

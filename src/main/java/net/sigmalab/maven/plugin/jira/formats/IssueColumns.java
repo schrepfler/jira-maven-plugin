@@ -1,5 +1,6 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -8,19 +9,15 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import java.util.stream.StreamSupport;
 
-import org.codehaus.jettison.json.JSONArray;
-import org.codehaus.jettison.json.JSONObject;
-
-import com.atlassian.jira.rest.client.api.NamedEntity;
-import com.atlassian.jira.rest.client.api.domain.BasicUser;
-import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.atlassian.jira.rest.client.api.domain.IssueField;
+import net.sigmalab.maven.plugin.jira.client.JiraField;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraUser;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The issue fields that release notes can show as columns, or group issues by.
@@ -41,26 +38,27 @@ public final class IssueColumns {
     private static final Map<String, Column> BUILT_IN = new LinkedHashMap<>();
 
     static {
-        add("key", "Key", Issue::getKey);
-        add("summary", "Summary", Issue::getSummary);
-        add("type", "Type", i -> name(i.getIssueType()));
-        add("status", "Status", i -> name(i.getStatus()));
-        add("priority", "Priority", i -> name(i.getPriority()));
-        add("resolution", "Resolution", i -> name(i.getResolution()));
-        add("assignee", "Assignee", i -> user(i.getAssignee()));
-        add("reporter", "Reporter", i -> user(i.getReporter()));
-        add("components", "Components", i -> names(i.getComponents()));
-        add("labels", "Labels", i -> i.getLabels() == null ? "" : String.join(", ", i.getLabels()));
-        add("fixVersions", "Fix versions", i -> names(i.getFixVersions()));
-        add("created", "Created", i -> date(i.getCreationDate()));
-        add("updated", "Updated", i -> date(i.getUpdateDate()));
-        add("due", "Due", i -> date(i.getDueDate()));
+        add("key", "Key", JiraIssue::key);
+        add("summary", "Summary", JiraIssue::summary);
+        add("type", "Type", JiraIssue::type);
+        add("status", "Status", JiraIssue::status);
+        add("priority", "Priority", JiraIssue::priority);
+        add("resolution", "Resolution", JiraIssue::resolution);
+        add("assignee", "Assignee", i -> user(i.assignee()));
+        add("reporter", "Reporter", i -> user(i.reporter()));
+        add("components", "Components", i -> String.join(", ", i.components()));
+        add("labels", "Labels", i -> String.join(", ", i.labels()));
+        add("fixVersions", "Fix versions", i -> i.fixVersions().stream().map(JiraVersion::name)
+                .collect(Collectors.joining(", ")));
+        add("created", "Created", i -> date(i.created()));
+        add("updated", "Updated", i -> date(i.updated()));
+        add("due", "Due", i -> date(i.due()));
     }
 
     private IssueColumns() {
     }
 
-    private static void add(String id, String title, Function<Issue, String> value) {
+    private static void add(String id, String title, Function<JiraIssue, String> value) {
         BUILT_IN.put(id.toLowerCase(Locale.ROOT), new Column(id, title, value));
     }
 
@@ -68,9 +66,9 @@ public final class IssueColumns {
     public static final class Column {
         private final String id;
         private final String title;
-        private final Function<Issue, String> value;
+        private final Function<JiraIssue, String> value;
 
-        private Column(String id, String title, Function<Issue, String> value) {
+        private Column(String id, String title, Function<JiraIssue, String> value) {
             this.id = id;
             this.title = title;
             this.value = value;
@@ -81,12 +79,12 @@ public final class IssueColumns {
         }
 
         /** The heading: a built-in column's title, or a custom field's name as Jira reports it. */
-        public String title(Iterable<Issue> issues) {
+        public String title(Iterable<JiraIssue> issues) {
             if ( !isKey() && CUSTOM_FIELD.matcher(id).matches() && issues != null ) {
-                for ( Issue issue : issues ) {
-                    IssueField field = issue.getField(id);
-                    if ( field != null && field.getName() != null ) {
-                        return field.getName();
+                for ( JiraIssue issue : issues ) {
+                    JiraField field = issue.field(id);
+                    if ( field != null && field.name() != null && !field.name().equals(id) ) {
+                        return field.name();
                     }
                 }
             }
@@ -94,7 +92,7 @@ public final class IssueColumns {
         }
 
         /** The column's plain text for an issue; never null. */
-        public String text(Issue issue) {
+        public String text(JiraIssue issue) {
             String text = value.apply(issue);
             return text != null ? text : "";
         }
@@ -137,63 +135,50 @@ public final class IssueColumns {
             return builtIn;
         }
         if ( CUSTOM_FIELD.matcher(name).matches() ) {
-            return new Column(name, name, i -> fieldText(i.getField(name)));
+            return new Column(name, name, i -> fieldText(i.field(name)));
         }
         return null;
     }
 
-    private static String name(NamedEntity entity) {
-        return entity != null ? entity.getName() : "";
-    }
-
-    private static String user(BasicUser user) {
-        if ( user == null ) {
-            return "";
-        }
-        return user.getDisplayName() != null ? user.getDisplayName() : user.getName();
-    }
-
-    private static String names(Iterable<? extends NamedEntity> entities) {
-        if ( entities == null ) {
-            return "";
-        }
-        return StreamSupport.stream(entities.spliterator(), false).filter(Objects::nonNull).map(NamedEntity::getName)
-                .collect(Collectors.joining(", "));
+    private static String user(JiraUser user) {
+        return user != null ? user.display() : "";
     }
 
     private static String date(OffsetDateTime date) {
         return date != null ? date.toLocalDate().toString() : "";
     }
 
-    private static String fieldText(IssueField field) {
-        return field != null ? jsonText(field.getValue()) : "";
+    private static String date(LocalDate date) {
+        return date != null ? date.toString() : "";
+    }
+
+    private static String fieldText(JiraField field) {
+        return field != null ? jsonText(field.value()) : "";
     }
 
     /** Renders a custom field's JSON value: options and users by their name, arrays comma-separated. */
-    static String jsonText(Object value) {
-        if ( value == null || JSONObject.NULL.equals(value) ) {
+    static String jsonText(JsonNode value) {
+        if ( value == null || value.isMissingNode() || value.isNull() ) {
             return "";
         }
-        if ( value instanceof JSONArray ) {
-            JSONArray array = (JSONArray) value;
+        if ( value.isArray() ) {
             List<String> parts = new ArrayList<>();
-            for ( int i = 0; i < array.length(); i++ ) {
-                String part = jsonText(array.opt(i));
+            for ( JsonNode element : value.values() ) {
+                String part = jsonText(element);
                 if ( !part.isEmpty() ) {
                     parts.add(part);
                 }
             }
             return String.join(", ", parts);
         }
-        if ( value instanceof JSONObject ) {
-            JSONObject object = (JSONObject) value;
+        if ( value.isObject() ) {
             for ( String key : new String[] { "value", "displayName", "name", "key" } ) {
-                if ( object.has(key) ) {
-                    return jsonText(object.opt(key));
+                if ( value.has(key) ) {
+                    return jsonText(value.get(key));
                 }
             }
-            return object.toString();
+            return value.toString();
         }
-        return String.valueOf(value);
+        return value.isString() ? value.stringValue() : value.asString();
     }
 }

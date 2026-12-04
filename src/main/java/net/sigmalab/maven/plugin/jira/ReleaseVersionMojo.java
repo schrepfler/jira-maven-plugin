@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 import org.apache.maven.plugin.MojoFailureException;
@@ -11,15 +12,10 @@ import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.RestClientException;
-import com.atlassian.jira.rest.client.api.domain.Issue;
-import com.atlassian.jira.rest.client.api.domain.IssueFieldId;
-import com.atlassian.jira.rest.client.api.domain.Version;
-import com.atlassian.jira.rest.client.api.domain.input.ComplexIssueInputFieldValue;
-import com.atlassian.jira.rest.client.api.domain.input.FieldInput;
-import com.atlassian.jira.rest.client.api.domain.input.IssueInput;
-import com.atlassian.jira.rest.client.api.domain.input.VersionInputBuilder;
+import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 
 /**
  * Goal that releases a version in a JIRA project. NOTE: API access must be
@@ -93,20 +89,20 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
     }
 
     @Override
-    public void doExecute(JiraRestClient jiraRestClient) throws MojoFailureException {
+    public void doExecute(JiraClient client) throws MojoFailureException {
         // Validate mojo-specific parameters
         validateMojoParameters();
         
-        Iterable<Version> versions = getProjectVersions(jiraRestClient);
+        Iterable<JiraVersion> versions = getProjectVersions(client);
         String versionName = ( releaseVersion != null ? releaseVersion.replace("-SNAPSHOT", "") : null );
-        Version thisReleaseVersion = ( autoDiscoverLatestRelease ? calculateLatestReleaseVersion(versions)
+        JiraVersion thisReleaseVersion = ( autoDiscoverLatestRelease ? calculateLatestReleaseVersion(versions)
                                                                  : findVersion(versions, versionName) );
 
         if ( thisReleaseVersion != null ) {
-            getLog().debug("Releasing Version " + thisReleaseVersion.getName());
+            getLog().debug("Releasing Version " + thisReleaseVersion.name());
 
-            handleUnresolvedIssues(jiraRestClient, versions, thisReleaseVersion);
-            markVersionAsReleased(jiraRestClient, thisReleaseVersion);
+            handleUnresolvedIssues(client, versions, thisReleaseVersion);
+            markVersionAsReleased(client, thisReleaseVersion);
         } else {
             if (autoDiscoverLatestRelease) {
                 throw new MojoFailureException("No unreleased version found to release. Please create a version first.");
@@ -117,33 +113,33 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
     }
 
     /** Warns about, fails on, or moves the version's unresolved issues, according to {@link #unresolvedIssues}. */
-    private void handleUnresolvedIssues(JiraRestClient restClient, Iterable<Version> versions, Version version)
+    private void handleUnresolvedIssues(JiraClient client, Iterable<JiraVersion> versions, JiraVersion version)
             throws MojoFailureException {
         UnresolvedMode mode = unresolvedMode();
         if ( mode == UnresolvedMode.IGNORE ) {
             return;
         }
         String jql = "project = \"" + getJiraProjectKey().replace("\"", "\\\"") + "\" AND fixVersion = "
-                + version.getId() + " AND resolution IS EMPTY";
+                + version.id() + " AND resolution IS EMPTY";
         IssueSearch.Found found;
         try {
-            found = searchIssues(restClient, jql, MAX_UNRESOLVED);
-        } catch (RestClientException | MojoFailureException e) {
+            found = searchIssues(client, jql, MAX_UNRESOLVED);
+        } catch (JiraException | MojoFailureException e) {
             if ( mode == UnresolvedMode.WARN ) {
-                getLog().warn("Could not look for unresolved issues in " + version.getName() + ": " + e.getMessage());
+                getLog().warn("Could not look for unresolved issues in " + version.name() + ": " + e.getMessage());
                 return;
             }
-            throw new MojoFailureException("Could not look for unresolved issues in " + version.getName() + ": "
+            throw new MojoFailureException("Could not look for unresolved issues in " + version.name() + ": "
                     + e.getMessage(), e);
         }
-        List<Issue> issues = found.issues();
+        List<JiraIssue> issues = found.issues();
         if ( issues.isEmpty() ) {
-            getLog().info("Version " + version.getName() + " has no unresolved issues.");
+            getLog().info("Version " + version.name() + " has no unresolved issues.");
             return;
         }
-        String keys = issues.stream().map(Issue::getKey).collect(Collectors.joining(", "))
+        String keys = issues.stream().map(JiraIssue::key).collect(Collectors.joining(", "))
                 + ( found.truncated() ? " and more" : "" );
-        String summary = version.getName() + " has " + ( found.truncated() ? "more than " : "" ) + issues.size()
+        String summary = version.name() + " has " + ( found.truncated() ? "more than " : "" ) + issues.size()
                 + " unresolved issue(s): " + keys;
 
         switch ( mode ) {
@@ -157,63 +153,60 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
                 throw new MojoFailureException(summary + ". Too many to move (at most " + MAX_UNRESOLVED
                         + "); nothing was changed.");
             }
-            Version target = moveTarget(versions, version);
-            for ( Issue issue : issues ) {
-                moveIssue(restClient, issue, version, target);
+            JiraVersion target = moveTarget(versions, version);
+            for ( JiraIssue issue : issues ) {
+                moveIssue(client, issue, version, target);
             }
-            getLog().info("Moved " + issues.size() + " unresolved issue(s) from " + version.getName() + " to "
-                    + target.getName() + ": " + keys);
+            getLog().info("Moved " + issues.size() + " unresolved issue(s) from " + version.name() + " to "
+                    + target.name() + ": " + keys);
         }
     }
 
     /** The version unresolved issues move to: {@link #moveUnresolvedTo}, or the next unreleased version. */
-    private Version moveTarget(Iterable<Version> versions, Version released) throws MojoFailureException {
+    private JiraVersion moveTarget(Iterable<JiraVersion> versions, JiraVersion released) throws MojoFailureException {
         if ( moveUnresolvedTo != null && !moveUnresolvedTo.trim().isEmpty() ) {
-            Version target = findVersion(versions, moveUnresolvedTo.trim());
+            JiraVersion target = findVersion(versions, moveUnresolvedTo.trim());
             if ( target == null ) {
                 throw new MojoFailureException("Version '" + moveUnresolvedTo.trim() + "' (moveUnresolvedTo) not found "
                         + "in Jira; nothing was changed.");
             }
-            if ( target.isReleased() || target.getId().equals(released.getId()) ) {
-                throw new MojoFailureException("Cannot move unresolved issues to '" + target.getName() + "': it is "
-                        + ( target.isReleased() ? "already released" : "the version being released" )
+            if ( target.released() || Objects.equals(target.id(), released.id()) ) {
+                throw new MojoFailureException("Cannot move unresolved issues to '" + target.name() + "': it is "
+                        + ( target.released() ? "already released" : "the version being released" )
                         + "; nothing was changed.");
             }
             return target;
         }
         boolean after = false;
-        for ( Version version : versions ) {
-            if ( after && !version.isReleased() && !version.isArchived() ) {
+        for ( JiraVersion version : versions ) {
+            if ( after && !version.released() && !version.archived() ) {
                 return version;
             }
-            after = after || version.getId().equals(released.getId());
+            after = after || Objects.equals(version.id(), released.id());
         }
         throw new MojoFailureException("Cannot move unresolved issues: there is no unreleased version after "
-                + released.getName() + ". Create one, or set moveUnresolvedTo; nothing was changed.");
+                + released.name() + ". Create one, or set moveUnresolvedTo; nothing was changed.");
     }
 
     /** Replaces the released version with the target in the issue's fix versions, keeping the others. */
-    private void moveIssue(JiraRestClient restClient, Issue issue, Version from, Version to) {
-        List<ComplexIssueInputFieldValue> fixVersions = new ArrayList<>();
-        if ( issue.getFixVersions() != null ) {
-            for ( Version version : issue.getFixVersions() ) {
-                if ( !version.getId().equals(from.getId()) && !version.getId().equals(to.getId()) ) {
-                    fixVersions.add(ComplexIssueInputFieldValue.with("id", String.valueOf(version.getId())));
-                }
+    private void moveIssue(JiraClient client, JiraIssue issue, JiraVersion from, JiraVersion to) {
+        List<Long> fixVersions = new ArrayList<>();
+        for ( JiraVersion version : issue.fixVersions() ) {
+            if ( !Objects.equals(version.id(), from.id()) && !Objects.equals(version.id(), to.id()) ) {
+                fixVersions.add(version.id());
             }
         }
-        fixVersions.add(ComplexIssueInputFieldValue.with("id", String.valueOf(to.getId())));
-        restClient.getIssueClient().updateIssue(issue.getKey(),
-                IssueInput.createWithFields(new FieldInput(IssueFieldId.FIX_VERSIONS_FIELD, fixVersions))).claim();
+        fixVersions.add(to.id());
+        client.setFixVersions(issue.key(), fixVersions);
     }
 
     /**
      * Finds a version by name, ignoring case.
      */
-    private Version findVersion(Iterable<Version> versions, String versionName) {
+    private JiraVersion findVersion(Iterable<JiraVersion> versions, String versionName) {
         if ( versions != null ) {
-            for ( Version version : versions ) {
-                if ( version.getName().equalsIgnoreCase(versionName) ) {
+            for ( JiraVersion version : versions ) {
+                if ( version.name().equalsIgnoreCase(versionName) ) {
                     return version;
                 }
             }
@@ -227,8 +220,8 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
      * @param restClient
      * @return
      */
-    private Iterable<Version> getProjectVersions(JiraRestClient restClient) {
-        return restClient.getProjectClient().getProject(getJiraProjectKey()).claim().getVersions();
+    private Iterable<JiraVersion> getProjectVersions(JiraClient client) {
+        return client.versions(getJiraProjectKey());
     }
 
     /**
@@ -237,9 +230,9 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
      * @param versions
      * @return
      */
-    public Version calculateLatestReleaseVersion(Iterable<Version> versions) {
-        for ( Version version : versions ) {
-            if ( ! version.isReleased() ) {
+    public JiraVersion calculateLatestReleaseVersion(Iterable<JiraVersion> versions) {
+        for ( JiraVersion version : versions ) {
+            if ( ! version.released() ) {
                 return version;
             }
         }
@@ -253,16 +246,11 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
      * @param releaseVersion
      * @return 
      */
-    private Version markVersionAsReleased(JiraRestClient restClient, Version releaseVersion) {
-        VersionInputBuilder vib = new VersionInputBuilder(getJiraProjectKey(), releaseVersion);
-        
-        vib.setReleased(true);
-        vib.setReleaseDate(LocalDate.now());
+    private JiraVersion markVersionAsReleased(JiraClient client, JiraVersion releaseVersion) {
+        JiraVersion updatedVersion = client.releaseVersion(getJiraProjectKey(), releaseVersion, LocalDate.now());
 
-        Version updatedVersion = restClient.getVersionRestClient().updateVersion(releaseVersion.getSelf(), vib.build()).claim();
+        getLog().info("Version " + updatedVersion.name() + " was released in JIRA.");
 
-        getLog().info("Version " + updatedVersion.getName() + " was released in JIRA.");
-        
         return updatedVersion;
     }
 

@@ -1,5 +1,9 @@
 package net.sigmalab.maven.plugin.jira.integration;
 
+import java.util.List;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
+
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import static org.hamcrest.CoreMatchers.is;
@@ -11,15 +15,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Project;
-import com.atlassian.jira.rest.client.api.domain.Version;
-import com.atlassian.jira.rest.client.internal.async.AsynchronousJiraRestClientFactory;
-import net.sigmalab.maven.plugin.jira.auth.BearerTokenAuthenticationHandler;
 
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 
-import java.io.IOException;
 import java.net.URI;
 
 /**
@@ -35,8 +33,8 @@ public class PersonalAccessTokenAuthenticationIT {
     protected static String JIRA_PAT;
     protected static String JIRA_PROJECT_KEY;
     
-    protected JiraRestClient jiraRestClient;
-    protected Project jiraProject;
+    protected LiveJira jira;
+    protected List<JiraVersion> jiraVersions;
     
     @BeforeAll
     public static void setupEnvironment() {
@@ -54,29 +52,23 @@ public class PersonalAccessTokenAuthenticationIT {
     @BeforeEach
     public void setUp() throws Exception {
         // Create Jira client with PAT authentication
-        AsynchronousJiraRestClientFactory factory = new AsynchronousJiraRestClientFactory();
-        jiraRestClient = JIRA_USERNAME != null
-            ? factory.createWithBasicHttpAuthentication(new URI(JIRA_URL), JIRA_USERNAME, JIRA_PAT)
-            : factory.createWithAuthenticationHandler(new URI(JIRA_URL), new BearerTokenAuthenticationHandler(JIRA_PAT));
-        
-        // Get project information
-        jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
+        jira = LiveJira.connect(JIRA_URL, JIRA_USERNAME, null, JIRA_PAT);
+
+        jiraVersions = jira.versions(JIRA_PROJECT_KEY);
     }
     
     @AfterEach
     public void tearDown() {
         // Clean up test versions
-        if (jiraRestClient != null) {
-            try {
-                for (Version version : jiraProject.getVersions()) {
-                    if (version.getName().startsWith(TEST_VERSION_PREFIX)) {
-                        jiraRestClient.getVersionRestClient().removeVersion(version.getSelf(), null, null).claim();
+        if (jira != null && jiraVersions != null) {
+            for (JiraVersion version : jira.versions(JIRA_PROJECT_KEY)) {
+                if (version.name().startsWith(TEST_VERSION_PREFIX)) {
+                    try {
+                        jira.deleteVersion(version);
+                    } catch (RuntimeException e) {
+                        System.err.println("Failed to clean up " + version.name() + ": " + e.getMessage());
                     }
                 }
-                
-                jiraRestClient.close();
-            } catch (IOException e) {
-                System.err.println("Error closing Jira REST client: " + e.getMessage());
             }
         }
     }
@@ -98,12 +90,12 @@ public class PersonalAccessTokenAuthenticationIT {
         mojo.execute();
         
         // Refresh project data to get updated versions
-        jiraProject = jiraRestClient.getProjectClient().getProject(JIRA_PROJECT_KEY).claim();
+        jiraVersions = jira.versions(JIRA_PROJECT_KEY);
         
         // Verify the version was created
         boolean versionExists = false;
-        for (Version version : jiraProject.getVersions()) {
-            if (version.getName().equals(versionName)) {
+        for (JiraVersion version : jiraVersions) {
+            if (version.name().equals(versionName)) {
                 versionExists = true;
                 break;
             }

@@ -5,14 +5,13 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 
 public class HtmlGenerator extends Generator {
     static final String HORIZONTAL_RULE = "<hr/>";
     
-    public HtmlGenerator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
-        super(r, i, u, b, a);
+    public HtmlGenerator(Iterable<JiraIssue> i, String u, String b, String a) {
+        super(i, u, b, a);
     }
 
     @Override
@@ -21,12 +20,12 @@ public class HtmlGenerator extends Generator {
     }
     
     @Override
-    public String addRow(Issue i) {
+    public String addRow(JiraIssue i) {
         StringBuilder row = new StringBuilder("<tr>");
         for ( IssueColumns.Column column : getColumns() ) {
             if ( column.isKey() ) {
                 row.append("<td>[<a href=\"").append(escape(this.computeIssueUrl(i))).append("\">")
-                   .append(escape(i.getKey())).append("</a>]</td>");
+                   .append(escape(i.key())).append("</a>]</td>");
             } else {
                 row.append("<td>").append(escape(column.text(i))).append("</td>");
             }

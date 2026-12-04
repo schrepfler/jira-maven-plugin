@@ -5,14 +5,13 @@ import java.util.List;
 import java.util.stream.Collectors;
 
 import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
-import com.atlassian.jira.rest.client.api.JiraRestClient;
-import com.atlassian.jira.rest.client.api.domain.Issue;
+import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 
 public class MarkDownGenerator extends Generator {
     static final String HORIZONTAL_RULE = "---";
     
-    public MarkDownGenerator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
-        super(r, i, u, b, a);
+    public MarkDownGenerator(Iterable<JiraIssue> i, String u, String b, String a) {
+        super(i, u, b, a);
     }
 
     @Override
@@ -21,10 +20,10 @@ public class MarkDownGenerator extends Generator {
     }
 
     @Override
-    public String addRow(Issue i) {
+    public String addRow(JiraIssue i) {
         StringBuilder row = new StringBuilder("|");
         for ( IssueColumns.Column column : getColumns() ) {
-            String cell = column.isKey() ? "[" + i.getKey() + "](" + this.computeIssueUrl(i) + ")" : escapeCell(column.text(i));
+            String cell = column.isKey() ? "[" + i.key() + "](" + this.computeIssueUrl(i) + ")" : escapeCell(column.text(i));
             row.append(' ').append(cell).append(" |");
         }
         return row.toString();
