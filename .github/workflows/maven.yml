@@ -17,7 +17,8 @@ on:
 
 jobs:
   build:
-    name: Maven ${{ matrix.maven }}
+    # The names of the two required checks ("Maven 3.9.5", "Maven 3.10.2") must not change: branch protection uses them.
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     # Maven 4 is still a release candidate: report it, but don't block on it.
     continue-on-error: ${{ matrix.experimental }}
@@ -25,18 +26,28 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - maven: '3.9.5'      # the plugin's minimum
+          - name: 'Maven 3.9.5'     # the plugin's minimums: Maven 3.9.5 on Java 17
+            maven: '3.9.5'
+            java: 17
             experimental: false
-          - maven: '3.10.2'     # newest Maven 3
+          - name: 'Maven 3.10.2'    # newest Maven 3 on the newest Java
+            maven: '3.10.2'
+            java: 25
             experimental: false
-          - maven: '4.0.0-rc-7'
+          - name: 'JDK 21'
+            maven: '3.10.2'
+            java: 21
+            experimental: false
+          - name: 'Maven 4.0.0-rc-7'
+            maven: '4.0.0-rc-7'
+            java: 17
             experimental: true
 
     steps:
       - name: Setup Maven Action
         uses: s4u/setup-maven-action@v1.22.0
         with:
-            java-version: 25
+            java-version: ${{ matrix.java }}
             java-distribution: 'liberica'
             maven-version: ${{ matrix.maven }}
       - name: Build with Maven
