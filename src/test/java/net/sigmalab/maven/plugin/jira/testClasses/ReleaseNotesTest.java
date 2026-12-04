@@ -217,16 +217,34 @@ public class ReleaseNotesTest {
         assertThat(issueLines(generateCloud(cloudMojo(75))), is(75L));
     }
 
-    @Test
-    public void removedClassicSearchExplainsJiraDeployment() throws Exception {
+    private void classicSearchRemoved() {
         when(client.searchServer(anyString(), anyInt(), anyInt()))
                 .thenThrow(new JiraException(410, "The requested API has been removed. "
                         + "Please migrate to the /rest/api/3/search/jql API."));
+    }
+
+    @Test
+    public void cloudOnACustomDomainIsDetected() throws Exception {
+        classicSearchRemoved();
+        serveCloudIssues(120, 50);
 
         GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
         mojo.setReleaseVersion("1.0");
+
+        // custom-domain URL: auto first says Server, then Jira's answer shows it is Cloud
+        assertThat(issueLines(generate(mojo)), is(120L));
+        assertTrue(mojo.isJiraCloud());
+    }
+
+    @Test
+    public void removedClassicSearchExplainsJiraDeployment() throws Exception {
+        classicSearchRemoved();
+
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+        mojo.setReleaseVersion("1.0");
+        mojo.setJiraDeployment("server");
         try {
-            generate(mojo); // custom-domain URL: auto detection says Server
+            generate(mojo);
             fail("Expected the build to fail");
         } catch (MojoFailureException e) {
             assertThat(e.getMessage(), containsString("<jiraDeployment>cloud</jiraDeployment>"));

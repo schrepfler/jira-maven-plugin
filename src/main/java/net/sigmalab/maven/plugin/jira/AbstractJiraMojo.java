@@ -105,7 +105,9 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     /**
      * Which Jira deployment {@link #jiraURL} points at, which decides the search API:
      * <ul>
-     * <li>auto (the default): Jira Cloud for *.atlassian.net and *.jira.com hosts, otherwise Server / Data Center;</li>
+     * <li>auto (the default): Jira Cloud for *.atlassian.net and *.jira.com hosts, otherwise Server / Data Center;
+     * a Cloud site on another domain is recognised when it rejects the classic search, which is then retried with
+     * Cloud's search;</li>
      * <li>cloud: Jira Cloud, whose classic search endpoint has been removed (searches use /search/jql);</li>
      * <li>server: Jira Server / Data Center.</li>
      * </ul>
@@ -322,7 +324,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
      * @throws IllegalArgumentException for an unknown jiraDeployment value
      */
     public boolean isJiraCloud() {
-        String deployment = isBlank(jiraDeployment) ? "auto" : jiraDeployment.trim().toLowerCase(Locale.ROOT);
+        String deployment = deployment();
         switch ( deployment ) {
             case "cloud":
                 return true;
@@ -340,6 +342,10 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
                 throw new IllegalArgumentException("Unknown jiraDeployment '" + jiraDeployment
                         + "'. Use auto, cloud or server.");
         }
+    }
+
+    private String deployment() {
+        return isBlank(jiraDeployment) ? "auto" : jiraDeployment.trim().toLowerCase(Locale.ROOT);
     }
 
     public void setJiraDeployment(String jiraDeployment) {
@@ -475,10 +481,16 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         try {
             return IssueSearch.search(client, cloud, jql, maxIssues);
         } catch (JiraException e) {
+            if ( !cloud && IssueSearch.isRemovedSearchApi(e) && !"server".equals(deployment()) ) {
+                getLog().info("Jira rejected the classic search API, so " + getJiraURL() + " is Jira Cloud: "
+                        + "searching with /search/jql. Set <jiraDeployment>cloud</jiraDeployment> to skip this step.");
+                jiraDeployment = "cloud";
+                return IssueSearch.search(client, true, jql, maxIssues);
+            }
             if ( !cloud && IssueSearch.isRemovedSearchApi(e) ) {
                 throw new MojoFailureException("Jira rejected the classic search API, which Jira Cloud has removed. "
-                        + "If " + getJiraURL() + " is a Jira Cloud site, set <jiraDeployment>cloud</jiraDeployment> "
-                        + "(or -Djira.deployment=cloud).", e);
+                        + "jiraDeployment is set to server; if " + getJiraURL() + " is a Jira Cloud site, set "
+                        + "<jiraDeployment>cloud</jiraDeployment> or auto (or -Djira.deployment=cloud).", e);
             }
             throw e;
         }

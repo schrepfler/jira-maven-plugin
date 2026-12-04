@@ -65,16 +65,16 @@ It can be the site root, or a link to the project, from which the project key is
 
 $h3 Jira Cloud
 
-Jira Cloud has removed the classic issue search, so `generate-release-notes` needs to know when it talks to Cloud.
-`jiraDeployment` (`-Djira.deployment`) decides:
+Jira Cloud has removed the classic issue search, so searches (release notes, unresolved issues) use Cloud's own search
+there. The plugin works out which one to use; `jiraDeployment` (`-Djira.deployment`) can set it explicitly:
 
 | Value | Meaning |
 |-------|---------|
-| `auto` (default) | Jira Cloud for `*.atlassian.net` and `*.jira.com` hosts, otherwise Server / Data Center |
-| `cloud` | Jira Cloud, for example on a custom domain |
+| `auto` (default) | Jira Cloud for `*.atlassian.net` and `*.jira.com` hosts; otherwise the classic search is tried first, and Cloud's search when Jira says the classic one is removed |
+| `cloud` | Jira Cloud, for example on a custom domain (saves the first, rejected search) |
 | `server` | Jira Server / Data Center |
 
-A Cloud site on a custom domain that is not marked `cloud` fails with a message saying so.
+With `server`, a Cloud site fails with a message saying so.
 
 $h2 Common parameters
 

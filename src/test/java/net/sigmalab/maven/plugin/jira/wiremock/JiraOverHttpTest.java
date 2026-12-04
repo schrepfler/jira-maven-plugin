@@ -258,15 +258,35 @@ class JiraOverHttpTest {
         jira.verify(0, getRequestedFor(urlPathEqualTo("/rest/api/latest/search")));
     }
 
-    @Test
-    void removedClassicSearchSuggestsCloud() {
+    private void classicSearchRemoved() {
         jira.stubFor(get(urlPathEqualTo("/rest/api/latest/search")).willReturn(aResponse().withStatus(410)
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"errorMessages\":[\"The requested API has been removed. Please migrate to the "
                         + "/rest/api/3/search/jql API.\"],\"errors\":{}}")));
+    }
+
+    @Test
+    void cloudOnACustomDomainFallsBackToCloudSearch() throws Exception {
+        classicSearchRemoved();
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/search/jql")).willReturn(okJson(
+                "{\"issues\":[{\"key\":\"KEY-1\",\"fields\":{\"summary\":\"Found on Cloud\"}}],\"isLast\":true}")));
+
+        File notes = tempDir.resolve("notes.md").toFile();
+        GenerateReleaseNotesMojo mojo = releaseNotes(notes);
+        mojo.setJiraURL(base);
+        mojo.execute();
+
+        assertThat(issueRows(notes), hasSize(1));
+        jira.verify(getRequestedFor(urlPathEqualTo("/rest/api/latest/search/jql")));
+    }
+
+    @Test
+    void removedClassicSearchWithServerDeploymentSuggestsCloud() {
+        classicSearchRemoved();
 
         GenerateReleaseNotesMojo mojo = releaseNotes(tempDir.resolve("notes.md").toFile());
         mojo.setJiraURL(base);
+        mojo.setJiraDeployment("server");
 
         Exception e = assertThrows(Exception.class, mojo::execute);
         assertThat(e.getMessage(), containsString("<jiraDeployment>cloud</jiraDeployment>"));
