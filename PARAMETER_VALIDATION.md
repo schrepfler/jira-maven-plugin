@@ -30,11 +30,11 @@ The following parameters are validated in all Mojos through the `AbstractJiraMoj
 
 Issue links in release notes always point to `<site root>/browse/<issue key>`.
 
-`jiraDeployment` (`-Djira.deployment`) selects the search API used by `generate-release-notes`. Jira Cloud has removed the classic search endpoint:
+`jiraDeployment` (`-Djira.deployment`) selects the search API used by `generate-release-notes` and the unresolved-issues check. Jira Cloud has removed the classic search endpoint:
 
 | Value | Meaning |
 |-------|---------|
-| `auto` (default) | Jira Cloud for `*.atlassian.net` and `*.jira.com` hosts, otherwise Server / Data Center |
+| `auto` (default) | Jira Cloud for `*.atlassian.net` and `*.jira.com` hosts; otherwise the classic search is tried first, and Cloud's search when Jira says the classic one is removed |
 | `cloud` | Jira Cloud, e.g. on a custom domain |
 | `server` | Jira Server / Data Center |
 

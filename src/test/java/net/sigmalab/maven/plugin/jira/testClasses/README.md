@@ -33,7 +33,7 @@ assertMojoExecutionExceptionWithMessage(Exception e, String expectedMessageFragm
 This provides better error messages when assertions fail.
 
 ### Mock Setup
-Tests use Mockito to mock `JiraRestClient` to avoid actual REST API calls during unit tests.
+Tests use Mockito to mock `JiraClient` (`net.sigmalab.maven.plugin.jira.client`) and inject it with `setJiraClient`, so no REST calls are made.
 
 ## Running Unit Tests
 
