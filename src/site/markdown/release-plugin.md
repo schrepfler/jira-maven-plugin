@@ -7,6 +7,9 @@ release notes, and create the next development version:
 - `create-new-jira-version` runs at `install`, so the next development version (without `-SNAPSHOT`) is created in
   Jira when `release:prepare` builds it. A version that already exists is left alone.
 
+A version that is already released in Jira is left alone too (since 0.14.1): running the build again does not change
+its release date or touch its issues.
+
 ```xml
 <plugin>
   <groupId>net.sigmalab.maven.plugins</groupId>

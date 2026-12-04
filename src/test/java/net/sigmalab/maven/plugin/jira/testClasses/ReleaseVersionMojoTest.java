@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -80,5 +81,40 @@ public class ReleaseVersionMojoTest {
         jiraVersionMojo.execute();
 
         verify(client).releaseVersion(TESTKEY, VERSIONS.get(1), LocalDate.now());
+    }
+
+    @Test
+    public void alreadyReleasedVersionIsLeftAlone() throws Exception {
+        jiraVersionMojo.setReleaseVersion("3.1");
+        jiraVersionMojo.setUnresolvedIssues("move");
+
+        jiraVersionMojo.execute();
+
+        verify(client, never()).releaseVersion(anyString(), any(JiraVersion.class), any(LocalDate.class));
+        verify(client, never()).searchServer(anyString(), anyInt(), anyInt());
+        verify(client, never()).setFixVersions(anyString(), any());
+    }
+
+    @Test
+    public void autoDiscoverSkipsArchivedVersions() {
+        JiraVersion archived = new JiraVersion(9L, "0.9", null, false, true, null, null);
+
+        JiraVersion actual = jiraVersionMojo.calculateLatestReleaseVersion(List.of(archived, VERSIONS.get(0), VERSIONS.get(2)));
+
+        assertThat(actual.name(), is(equalTo("2.0")));
+    }
+
+    @Test
+    public void versionWithoutAnIdIsSearchedByName() throws Exception {
+        JiraVersion noId = new JiraVersion(null, "9.0 \"beta\"", null, false, false, null, null);
+        when(client.versions(TESTKEY)).thenReturn(List.of(noId));
+        when(client.releaseVersion(eq(TESTKEY), any(JiraVersion.class), any(LocalDate.class))).thenReturn(noId);
+        jiraVersionMojo.setReleaseVersion("9.0 \"beta\"");
+
+        jiraVersionMojo.execute();
+
+        // Never "fixVersion = null", which would match issues without a fix version.
+        verify(client).searchServer(eq("project = \"TESTKEY\" AND fixVersion = \"9.0 \\\"beta\\\"\" AND resolution IS EMPTY"),
+                anyInt(), anyInt());
     }
 }

@@ -28,13 +28,14 @@ import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 public class ReleaseVersionMojo extends AbstractJiraMojo {
 
     /**
-     * Released Version
+     * The version to release (a -SNAPSHOT suffix is dropped). A version that is already released is left as it is.
      */
     @Parameter(defaultValue = "${project.version}")
     private String releaseVersion;
 
     /**
-     * Auto Discover latest release and release it.
+     * Releases the first version, in the project's version order, that is neither released nor archived, instead
+     * of the one named by releaseVersion.
      */
     @Parameter(defaultValue = "false")
     private boolean autoDiscoverLatestRelease;
@@ -99,6 +100,13 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
                                                                  : findVersion(versions, versionName) );
 
         if ( thisReleaseVersion != null ) {
+            if ( thisReleaseVersion.released() ) {
+                // Releasing again would overwrite the release date, and could move issues out of a shipped version.
+                getLog().info("Version " + thisReleaseVersion.name() + " is already released in JIRA"
+                        + ( thisReleaseVersion.releaseDate() != null ? " (" + thisReleaseVersion.releaseDate() + ")" : "" )
+                        + ". Nothing to do.");
+                return;
+            }
             getLog().debug("Releasing Version " + thisReleaseVersion.name());
 
             handleUnresolvedIssues(client, versions, thisReleaseVersion);
@@ -119,8 +127,11 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
         if ( mode == UnresolvedMode.IGNORE ) {
             return;
         }
-        String jql = "project = \"" + getJiraProjectKey().replace("\"", "\\\"") + "\" AND fixVersion = "
-                + version.id() + " AND resolution IS EMPTY";
+        // By id, which is exact; by quoted name only if Jira reported no id ("fixVersion = null" would match
+        // issues without any fix version).
+        String fixVersion = version.id() != null ? String.valueOf(version.id()) : quote(version.name());
+        String jql = "project = " + quote(getJiraProjectKey()) + " AND fixVersion = " + fixVersion
+                + " AND resolution IS EMPTY";
         IssueSearch.Found found;
         try {
             found = searchIssues(client, jql, MAX_UNRESOLVED);
@@ -154,6 +165,10 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
                         + "); nothing was changed.");
             }
             JiraVersion target = moveTarget(versions, version);
+            if ( target.id() == null ) {
+                throw new MojoFailureException("Cannot move unresolved issues to '" + target.name()
+                        + "': Jira reported no id for it; nothing was changed.");
+            }
             for ( JiraIssue issue : issues ) {
                 moveIssue(client, issue, version, target);
             }
@@ -188,11 +203,16 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
                 + released.name() + ". Create one, or set moveUnresolvedTo; nothing was changed.");
     }
 
+    private static String quote(String value) {
+        return "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\"";
+    }
+
     /** Replaces the released version with the target in the issue's fix versions, keeping the others. */
     private void moveIssue(JiraClient client, JiraIssue issue, JiraVersion from, JiraVersion to) {
         List<Long> fixVersions = new ArrayList<>();
         for ( JiraVersion version : issue.fixVersions() ) {
-            if ( !Objects.equals(version.id(), from.id()) && !Objects.equals(version.id(), to.id()) ) {
+            if ( version.id() != null && !Objects.equals(version.id(), from.id())
+                    && !Objects.equals(version.id(), to.id()) ) {
                 fixVersions.add(version.id());
             }
         }
@@ -225,14 +245,14 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
     }
 
     /**
-     * Returns the latest unreleased version
-     * 
-     * @param versions
-     * @return
+     * The version autoDiscoverLatestRelease releases: the first one in the project's order that is neither released
+     * nor archived.
+     *
+     * @return the version, or null when there is none
      */
     public JiraVersion calculateLatestReleaseVersion(Iterable<JiraVersion> versions) {
         for ( JiraVersion version : versions ) {
-            if ( ! version.released() ) {
+            if ( !version.released() && !version.archived() ) {
                 return version;
             }
         }
