@@ -24,7 +24,7 @@ Requires Java 17+ and Maven 3.9.5+ (Maven 4 is tested too).
 <plugin>
   <groupId>net.sigmalab.maven.plugins</groupId>
   <artifactId>jira-maven-plugin</artifactId>
-  <version>0.14.0</version>
+  <version>0.14.1</version>
   <configuration>
     <jiraURL>https://example.atlassian.net/browse/KEY</jiraURL>
     <settingsKey>jira</settingsKey>  <!-- credentials: a <server> with this id in settings.xml -->
