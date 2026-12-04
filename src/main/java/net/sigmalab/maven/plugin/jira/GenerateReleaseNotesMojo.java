@@ -20,6 +20,7 @@ import org.apache.maven.plugins.annotations.Parameter;
 
 import net.sigmalab.maven.plugin.jira.client.JiraClient;
 import net.sigmalab.maven.plugin.jira.client.JiraIssue;
+import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 
 import net.sigmalab.maven.plugin.jira.commits.CommitHistory;
 import net.sigmalab.maven.plugin.jira.commits.CommitReport;
@@ -131,6 +132,22 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     @Parameter(property = "jira.releaseNotes.commitSections")
     List<String> commitSections;
 
+    /**
+     * Also writes the release notes into the Jira version's description, where Jira's Releases page shows them.
+     * This replaces the description. Jira Cloud allows 16,384 bytes there; longer notes are cut at a line, with a
+     * note saying so. The version must exist in Jira. The notes are written exactly as in the file, so the plain
+     * text or Markdown format reads best there. A description that already holds the notes is not sent again.
+     * <p>
+     * On the command line: {@code -Djira.releaseNotes.updateVersionDescription=true}.
+     */
+    @Parameter(property = "jira.releaseNotes.updateVersionDescription", defaultValue = "false")
+    boolean updateVersionDescription;
+
+    /** The most Jira Cloud stores in a version description, in UTF-8 bytes. */
+    static final int MAX_DESCRIPTION_BYTES = 16384;
+
+    static final String TRUNCATED = "(truncated: the release notes are longer than Jira allows)";
+
     /** The project directory, whose git history is read. */
     @Parameter(defaultValue = "${project.basedir}", readonly = true)
     File basedir;
@@ -214,12 +231,70 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         getLog().info("Found " + issues.size() + " issues.");
         commitReport = commits ? readCommits(issues) : null;
 
+        String notes;
         try {
-            output(issues);
+            notes = output(issues);
         }
         catch ( IOException e ) {
             throw new MojoFailureException("Unable to generate release notes: " + e.getMessage(), e);
         }
+
+        if ( updateVersionDescription ) {
+            updateVersionDescription(client, notes);
+        }
+    }
+
+    /** Writes the notes into the description of the release's Jira version, unless it already holds them. */
+    private void updateVersionDescription(JiraClient client, String notes) throws MojoFailureException {
+        String name = releaseVersion.replace("-SNAPSHOT", "");
+        JiraVersion version = client.versions(getJiraProjectKey()).stream()
+                .filter(v -> v.name().equalsIgnoreCase(name))
+                .findFirst()
+                .orElseThrow(() -> new MojoFailureException("Version " + name + " does not exist in Jira project "
+                        + getJiraProjectKey() + ", so its description cannot hold the release notes. The notes are in "
+                        + targetFile + "."));
+
+        String description = description(notes);
+        if ( !description.equals(notes) ) {
+            getLog().warn("The release notes are longer than a Jira version description allows ("
+                    + MAX_DESCRIPTION_BYTES + " bytes); the description holds the first part. The full notes are in "
+                    + targetFile + ".");
+        }
+        if ( sameText(version.description(), description) ) {
+            getLog().info("The description of version " + version.name() + " already holds these release notes.");
+            return;
+        }
+        client.updateVersionDescription(version, description);
+        getLog().info("Release notes written into the description of version " + version.name() + " in Jira.");
+    }
+
+    /** The notes, cut at a line with a note saying so when they are longer than Jira allows. */
+    static String description(String notes) {
+        if ( notes.getBytes(StandardCharsets.UTF_8).length <= MAX_DESCRIPTION_BYTES ) {
+            return notes;
+        }
+        int budget = MAX_DESCRIPTION_BYTES - TRUNCATED.getBytes(StandardCharsets.UTF_8).length;
+        int cut = 0;
+        int used = 0;
+        int lineStart = 0;
+        for ( int i = notes.indexOf('\n'); i >= 0; i = notes.indexOf('\n', lineStart) ) {
+            used += notes.substring(lineStart, i + 1).getBytes(StandardCharsets.UTF_8).length;
+            if ( used > budget ) {
+                break;
+            }
+            cut = i + 1;
+            lineStart = i + 1;
+        }
+        return notes.substring(0, cut) + TRUNCATED;
+    }
+
+    /** Equal apart from line endings and trailing white space, which Jira may change when it stores the text. */
+    private static boolean sameText(String a, String b) {
+        return a != null && normalized(a).equals(normalized(b));
+    }
+
+    private static String normalized(String text) {
+        return text.replace("\r\n", "\n").stripTrailing();
     }
 
     /**
@@ -271,12 +346,11 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     }
 
     /**
-     * Writes issues to output
-     * 
-     * @param issues
-     * @throws IOException
+     * Writes issues to the target file.
+     *
+     * @return the release notes as written
      */
-    private void output(Iterable<JiraIssue> issues) throws IOException {
+    private String output(Iterable<JiraIssue> issues) throws IOException {
         getLog().info("Release notes will be found in: " + targetFile);
 
         if ( issues == null ) {
@@ -304,6 +378,7 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
 
         Files.writeString(targetFile.toPath(), notes.toString(), StandardCharsets.UTF_8);
         getLog().info("Release notes generated.");
+        return notes.toString();
     }
 
     /** Creates the built-in or custom {@link Generator} named by {@link #format}. */
@@ -440,5 +515,9 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
 
     public void setScmUrl(String scmUrl) {
         this.scmUrl = scmUrl;
+    }
+
+    public void setUpdateVersionDescription(boolean updateVersionDescription) {
+        this.updateVersionDescription = updateVersionDescription;
     }
 }

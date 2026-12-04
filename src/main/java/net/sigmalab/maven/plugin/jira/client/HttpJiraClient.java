@@ -101,12 +101,15 @@ public final class HttpJiraClient implements JiraClient {
     }
 
     @Override
-    public JiraVersion createVersion(String projectKey, String name, String description) {
+    public JiraVersion createVersion(String projectKey, String name, String description, LocalDate startDate) {
         ObjectNode body = JiraJson.MAPPER.createObjectNode();
         body.put("name", name);
         body.put("project", projectKey);
         if ( description != null ) {
             body.put("description", description);
+        }
+        if ( startDate != null ) {
+            body.put("startDate", startDate.toString());
         }
         body.put("released", false);
         body.put("archived", false);
@@ -124,6 +127,14 @@ public final class HttpJiraClient implements JiraClient {
         body.put("releaseDate", releaseDate.toString());
         body.put("archived", version.archived());
         body.put("released", true);
+        return JiraJson.version(send("PUT", versionUri(version), body));
+    }
+
+    @Override
+    public JiraVersion updateVersionDescription(JiraVersion version, String description) {
+        // Jira ignores fields that are not in the request, so only the description changes.
+        ObjectNode body = JiraJson.MAPPER.createObjectNode();
+        body.put("description", description);
         return JiraJson.version(send("PUT", versionUri(version), body));
     }
 

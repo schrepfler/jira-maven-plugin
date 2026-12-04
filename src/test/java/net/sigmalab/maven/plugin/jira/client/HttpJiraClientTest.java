@@ -80,13 +80,38 @@ class HttpJiraClientTest {
     void createVersion() {
         jira.stubFor(post(urlPathEqualTo("/jira/rest/api/latest/version")).willReturn(okJson(version(3, "2.0", false))));
 
-        JiraVersion created = client.createVersion("KEY", "2.0", null);
+        JiraVersion created = client.createVersion("KEY", "2.0", null, null);
 
         assertThat(created.id(), is(3L));
         jira.verify(postRequestedFor(urlPathEqualTo("/jira/rest/api/latest/version"))
                 .withHeader("Content-Type", containing("application/json"))
                 .withRequestBody(equalToJson("{\"name\":\"2.0\",\"project\":\"KEY\",\"released\":false,"
                         + "\"archived\":false}")));
+    }
+
+    @Test
+    void createVersionWithStartDate() {
+        jira.stubFor(post(urlPathEqualTo("/jira/rest/api/latest/version")).willReturn(okJson(version(3, "2.0", false))));
+
+        client.createVersion("KEY", "2.0", "Next", LocalDate.of(2026, 12, 4));
+
+        jira.verify(postRequestedFor(urlPathEqualTo("/jira/rest/api/latest/version"))
+                .withRequestBody(equalToJson("{\"name\":\"2.0\",\"project\":\"KEY\",\"description\":\"Next\","
+                        + "\"startDate\":\"2026-12-04\",\"released\":false,\"archived\":false}")));
+    }
+
+    @Test
+    void updateVersionDescriptionSendsOnlyTheDescription() {
+        jira.stubFor(put(urlPathEqualTo("/jira/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", true))));
+        // Jira's self link names another host: it must not be used.
+        JiraVersion version = new JiraVersion(2L, "1.1", "Old", true, false, LocalDate.of(2026, 12, 1),
+                URI.create("http://elsewhere.invalid/rest/api/2/version/2"));
+
+        client.updateVersionDescription(version, "Line 1\nLine 2");
+
+        // Jira leaves fields that are not in the request as they are.
+        jira.verify(putRequestedFor(urlPathEqualTo("/jira/rest/api/latest/version/2"))
+                .withRequestBody(equalToJson("{\"description\":\"Line 1\\nLine 2\"}")));
     }
 
     private static com.github.tomakehurst.wiremock.matching.StringValuePattern containing(String text) {
@@ -212,7 +237,7 @@ class HttpJiraClientTest {
                 .withHeader("Content-Type", "application/json")
                 .withBody("{\"errorMessages\":[\"Bad version\"],\"errors\":{\"name\":\"exists\"}}")));
 
-        JiraException e = assertThrows(JiraException.class, () -> client.createVersion("KEY", "1.0", null));
+        JiraException e = assertThrows(JiraException.class, () -> client.createVersion("KEY", "1.0", null, null));
 
         assertThat(e.status().getAsInt(), is(400));
         assertThat(e.getMessage(), is("Bad version; name: exists"));

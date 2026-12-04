@@ -1,5 +1,6 @@
 package net.sigmalab.maven.plugin.jira.testClasses;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -7,6 +8,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.hamcrest.MatcherAssert.assertThat;
+import static org.hamcrest.Matchers.containsString;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -48,7 +52,7 @@ public class CreateNewVersionMojoTest {
 
         client = mock(JiraClient.class);
         when(client.versions("KEY")).thenReturn(VERSIONS);
-        when(client.createVersion(eq("KEY"), anyString(), isNull())).thenAnswer(call -> version(call.getArgument(1)));
+        when(client.createVersion(eq("KEY"), anyString(), isNull(), any())).thenAnswer(call -> version(call.getArgument(1)));
         jiraVersionMojo.setJiraClient(client);
     }
 
@@ -58,7 +62,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "v4.0", null);
+        verify(client).createVersion("KEY", "v4.0", null, null);
     }
 
     @Test
@@ -67,7 +71,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "5.0-beta-2", null);
+        verify(client).createVersion("KEY", "5.0-beta-2", null, null);
     }
 
     @Test
@@ -78,7 +82,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "my-component-5.0-beta-2", null);
+        verify(client).createVersion("KEY", "my-component-5.0-beta-2", null, null);
     }
 
     @Test
@@ -87,7 +91,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client, never()).createVersion(anyString(), anyString(), isNull());
+        verify(client, never()).createVersion(anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -99,5 +103,36 @@ public class CreateNewVersionMojoTest {
         jiraVersionMojo.setJiraPersonalAccessToken("PATTOKEN");
 
         jiraVersionMojo.execute();
+    }
+
+    @Test
+    public void startDateTodayIsTheBuildDate() throws MojoExecutionException, MojoFailureException {
+        jiraVersionMojo.setDevelopmentVersion("4.0-SNAPSHOT");
+        jiraVersionMojo.setVersionStartDate("today");
+
+        jiraVersionMojo.execute();
+
+        verify(client).createVersion("KEY", "4.0", null, LocalDate.now());
+    }
+
+    @Test
+    public void startDateAsIsoDate() throws MojoExecutionException, MojoFailureException {
+        jiraVersionMojo.setDevelopmentVersion("4.0-SNAPSHOT");
+        jiraVersionMojo.setVersionStartDate(" 2026-12-01 ");
+
+        jiraVersionMojo.execute();
+
+        verify(client).createVersion("KEY", "4.0", null, LocalDate.of(2026, 12, 1));
+    }
+
+    @Test
+    public void invalidStartDateFailsBeforeJiraIsContacted() {
+        jiraVersionMojo.setDevelopmentVersion("4.0-SNAPSHOT");
+        jiraVersionMojo.setVersionStartDate("01/12/2026");
+
+        MojoFailureException e = assertThrows(MojoFailureException.class, jiraVersionMojo::execute);
+
+        assertThat(e.getMessage(), containsString("versionStartDate"));
+        verify(client, never()).versions(anyString());
     }
 }

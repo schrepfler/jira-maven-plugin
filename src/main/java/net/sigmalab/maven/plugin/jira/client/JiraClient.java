@@ -12,8 +12,11 @@ public interface JiraClient extends AutoCloseable {
     /** The project's versions, in the project's order. */
     List<JiraVersion> versions(String projectKey);
 
-    /** Creates an unreleased version. */
-    JiraVersion createVersion(String projectKey, String name, String description);
+    /** Creates an unreleased version; description and startDate may be null (not set). */
+    JiraVersion createVersion(String projectKey, String name, String description, LocalDate startDate);
+
+    /** Replaces the version's description, leaving its other fields as they are. */
+    JiraVersion updateVersionDescription(JiraVersion version, String description);
 
     /** Marks the version released on the given date. */
     JiraVersion releaseVersion(String projectKey, JiraVersion version, LocalDate releaseDate);

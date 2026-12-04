@@ -103,6 +103,27 @@ Problems with git (not installed, not a repository, an unknown `commitsSince`) d
 notes are written without commits, with a warning. In a shallow clone the previous tag may be missing: fetch the
 full history in CI, for example with `actions/checkout` and `fetch-depth: 0`.
 
+## In Jira's Releases page
+
+Jira shows a version's description on its Releases page. With `updateVersionDescription`
+(`-Djira.releaseNotes.updateVersionDescription=true`), the goal also writes the release notes there, replacing the
+description (since 0.15.0):
+
+```xml
+<configuration>
+  <format>PlainTextGenerator</format>
+  <updateVersionDescription>true</updateVersionDescription>
+</configuration>
+```
+
+- The description gets exactly the text of the file. Jira shows it as plain text, so the plain-text or Markdown
+  format reads best; HTML shows its tags.
+- The version must exist in Jira; if it doesn't, the build fails after the file is written.
+- Jira Cloud allows 16,384 bytes in a description. Longer notes are cut after the last line that fits, with a line
+  saying so, and the build warns. The file always has the full notes. If your Jira refuses the description for
+  another reason, the build fails with Jira's message.
+- Running the build again sends nothing when the description already holds the same notes.
+
 ## Number of issues
 
 The search reads every page of results up to `maxIssues` (default 500) and warns when more issues matched.

@@ -1,5 +1,8 @@
 package net.sigmalab.maven.plugin.jira;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
+
 import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.plugins.annotations.LifecyclePhase;
 import org.apache.maven.plugins.annotations.Mojo;
@@ -44,6 +47,13 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
     private String versionDescription;
 
     /**
+     * Start date of the new version, shown on Jira's Releases page: {@code today} for the day of the build, or a
+     * date as {@code yyyy-MM-dd}. Not set by default. An existing version is not changed.
+     */
+    @Parameter(property = "jira.versionStartDate")
+    private String versionStartDate;
+
+    /**
      * Validates the specific parameters for this mojo
      * 
      * @throws MojoFailureException if validation fails
@@ -57,6 +67,24 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
         // If finalNameUsedForVersion is true, validate finalName
         if (finalNameUsedForVersion && (finalName == null || finalName.trim().isEmpty())) {
             throw new MojoFailureException("Final name is required when finalNameUsedForVersion is true. Please set finalName parameter.");
+        }
+
+        startDate();
+    }
+
+    /** The parsed {@link #versionStartDate}, or null when it is not set. */
+    private LocalDate startDate() throws MojoFailureException {
+        if ( versionStartDate == null || versionStartDate.trim().isEmpty() ) {
+            return null;
+        }
+        String value = versionStartDate.trim();
+        if ( "today".equalsIgnoreCase(value) ) {
+            return LocalDate.now();
+        }
+        try {
+            return LocalDate.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new MojoFailureException("versionStartDate must be today or a date as yyyy-MM-dd, not [" + value + "].");
         }
     }
 
@@ -77,7 +105,7 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
 
         getLog().debug(String.format("New version description: [%s]", versionDescription));
 
-        JiraVersion created = client.createVersion(getJiraProjectKey(), newVersionName, versionDescription);
+        JiraVersion created = client.createVersion(getJiraProjectKey(), newVersionName, versionDescription, startDate());
         getLog().info(String.format("Version created in %s for project key [%s] : %s", getSettingsKey(), getJiraProjectKey(), created.name()));
     }
 
@@ -136,6 +164,14 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
 
     public void setVersionDescription(String versionDescription) {
         this.versionDescription = versionDescription;
+    }
+
+    public String getVersionStartDate() {
+        return versionStartDate;
+    }
+
+    public void setVersionStartDate(String versionStartDate) {
+        this.versionStartDate = versionStartDate;
     }
 
     /**

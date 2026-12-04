@@ -66,7 +66,8 @@ net.sigmalab.maven.plugin.jira
   `MojoExecutionException` with a hint for 401/403/404. Errors fail the build; never swallow them.
 - **Client (`client/`):** `JiraClient` is a small interface with exactly the calls the goals need. `HttpJiraClient`
   implements it, and the requests match what the old Atlassian client sent: `rest/api/latest/project/{key}`,
-  `POST rest/api/latest/version`, `PUT rest/api/latest/version/{id}`, `PUT rest/api/latest/issue/{key}`,
+  `POST rest/api/latest/version`, `PUT rest/api/latest/version/{id}` (release, and the description alone for
+  `updateVersionDescription`: Jira leaves fields missing from a PUT as they are), `PUT rest/api/latest/issue/{key}`,
   `rest/api/latest/search` and `rest/api/latest/search/jql`. `JiraJson` parses **leniently**: a missing or null field
   becomes null or empty, never an error, because Jira versions differ. Keep it that way.
 - **Requests go to `jiraURL` only.** Jira's `self` links come from its base-URL setting, which may name another
@@ -97,7 +98,7 @@ Gitflow, under 1.0:
 
 | Branch | Holds | Version |
 |---|---|---|
-| `develop` | the current line (0.14.x) | `X.Y.Z-SNAPSHOT`; PRs target it |
+| `develop` | the current line (0.15.x) | `X.Y.Z-SNAPSHOT`; PRs target it |
 | `master` | the latest release; only ever moved to a release tag | release version |
 | `support/0.10.x` | the Java 21 line, still maintained | `0.10.N-SNAPSHOT` |
 

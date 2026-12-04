@@ -2,6 +2,7 @@ package net.sigmalab.maven.plugin.jira.wiremock;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -17,8 +18,10 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.wireMockConfig;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.startsWith;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.File;
@@ -304,6 +307,100 @@ class JiraOverHttpTest {
 
         assertThat(notes.exists(), is(true));
         assertThat(issueRows(notes), hasSize(0));
+        // The version description is left alone unless asked for.
+        jira.verify(0, getRequestedFor(urlPathEqualTo("/rest/api/latest/project/KEY")));
+        jira.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    // --- release notes in the version description -------------------------------------------------
+
+    private void searchFinds(int issues) {
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/search")).willReturn(okJson("{\"startAt\":0,\"maxResults\":"
+                + issues + ",\"total\":" + issues + ",\"issues\":[" + issues(1, issues) + "]}")));
+    }
+
+    private String version(int id, String name, boolean released, String description) {
+        return version(id, name, released).replace("\"description\":\"\"", "\"description\":\"" + json(description) + "\"");
+    }
+
+    private static String json(String text) {
+        return text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    private GenerateReleaseNotesMojo releaseNotesIntoDescription(File target) {
+        GenerateReleaseNotesMojo mojo = releaseNotes(target);
+        mojo.setJiraURL(base);
+        mojo.setReleaseVersion("1.1-SNAPSHOT");
+        mojo.setUpdateVersionDescription(true);
+        return mojo;
+    }
+
+    @Test
+    void writesTheNotesIntoTheVersionDescription() throws Exception {
+        searchFinds(3);
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY"))
+                .willReturn(okJson(project(version(1, "1.0", true), version(2, "1.1", false, "Old text")))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", false))));
+
+        File notes = tempDir.resolve("notes.md").toFile();
+        releaseNotesIntoDescription(notes).execute();
+
+        String written = Files.readString(notes.toPath());
+        assertThat(written, containsString("[KEY-3]"));
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2"))
+                .withHeader("Authorization", equalTo(basic("user", "secret")))
+                .withRequestBody(equalToJson("{\"description\":\"" + json(written) + "\"}")));
+    }
+
+    @Test
+    void anUnchangedDescriptionIsNotSentAgain() throws Exception {
+        searchFinds(3);
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY"))
+                .willReturn(okJson(project(version(2, "1.1", false)))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", false))));
+        File notes = tempDir.resolve("notes.md").toFile();
+        releaseNotesIntoDescription(notes).execute();
+        String written = Files.readString(notes.toPath());
+
+        // Re-run: Jira now holds the notes.
+        jira.resetRequests();
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY"))
+                .willReturn(okJson(project(version(2, "1.1", false, written)))));
+        releaseNotesIntoDescription(notes).execute();
+
+        jira.verify(getRequestedFor(urlPathEqualTo("/rest/api/latest/project/KEY")));
+        jira.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void notesLongerThanJiraAllowsAreCutAtALine() throws Exception {
+        searchFinds(400);
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY"))
+                .willReturn(okJson(project(version(2, "1.1", false)))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", false))));
+
+        File notes = tempDir.resolve("notes.md").toFile();
+        releaseNotesIntoDescription(notes).execute();
+
+        assertThat(issueRows(notes), hasSize(400));
+        String sent = jira.findAll(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2"))).get(0).getBodyAsString();
+        String description = tools.jackson.databind.json.JsonMapper.builder().build().readTree(sent).path("description").asString();
+        assertThat(description.getBytes(StandardCharsets.UTF_8).length <= 16384, is(true));
+        assertThat(description, endsWith("(truncated: the release notes are longer than Jira allows)"));
+        assertThat(Files.readString(notes.toPath()), startsWith(description.substring(0, description.lastIndexOf('\n'))));
+    }
+
+    @Test
+    void anUnknownVersionFailsAfterTheFileIsWritten() throws Exception {
+        searchFinds(1);
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY")).willReturn(okJson(project(version(1, "1.0", true)))));
+
+        File notes = tempDir.resolve("notes.md").toFile();
+        MojoFailureException e = assertThrows(MojoFailureException.class, releaseNotesIntoDescription(notes)::execute);
+
+        assertThat(e.getMessage(), containsString("1.1"));
+        assertThat(notes.exists(), is(true));
+        jira.verify(0, putRequestedFor(anyUrl()));
     }
 
     @Test

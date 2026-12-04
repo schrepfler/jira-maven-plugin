@@ -94,6 +94,7 @@ All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no othe
 |-----------|------------|---------------|
 | `developmentVersion` | Not null or empty | "Development version is required. Please set developmentVersion parameter." |
 | `finalName` | Not null or empty when `finalNameUsedForVersion` is true | "Final name is required when finalNameUsedForVersion is true. Please set finalName parameter." |
+| `versionStartDate` | Not set, `today`, or a date as `yyyy-MM-dd`; checked before Jira is contacted | "versionStartDate must be today or a date as yyyy-MM-dd, not [...]." |
 
 ### ReleaseVersionMojo
 
@@ -120,6 +121,7 @@ All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no othe
 | `groupBy` | Same names as `columns`, or `none` | "Unknown release-notes column(s) [...]" |
 | `commitSections` (with `commits`) | Each entry `type=Title`, neither blank, type not `breaking` | "Invalid commitSections entry '...'" / "commitSections cannot use the type 'breaking'..." |
 | `commitTagPattern` (with `commits`) | Not blank | "commitTagPattern must not be empty, for example v*." |
+| Version existence (with `updateVersionDescription`) | The release's version exists in Jira; checked after the file is written | "Version [version] does not exist in Jira project [key], so its description cannot hold the release notes. ..." |
 
 #### Columns and grouping
 

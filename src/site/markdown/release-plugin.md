@@ -10,6 +10,11 @@ release notes, and create the next development version:
 A version that is already released in Jira is left alone too (since 0.14.1): running the build again does not change
 its release date or touch its issues.
 
+To fill in more of Jira's Releases page (since 0.15.0), set `versionStartDate` to `today` on `create-new-jira-version`,
+so each new version starts on the day the previous one was released, and `updateVersionDescription` on
+`generate-release-notes`, so the release's description holds its notes (see
+[Release notes](release-notes.html#in-jiras-releases-page)).
+
 ```xml
 <plugin>
   <groupId>net.sigmalab.maven.plugins</groupId>
@@ -36,8 +41,9 @@ its release date or touch its issues.
         <goal>generate-release-notes</goal>
       </goals>
       <configuration>
-        <format>HtmlGenerator</format>
+        <format>PlainTextGenerator</format>
         <groupBy>type</groupBy>
+        <updateVersionDescription>true</updateVersionDescription>
         <jqlTemplate>project = ''{0}'' AND status in (Resolved, Closed, Done) AND fixVersion = ''{1}''</jqlTemplate>
       </configuration>
     </execution>
@@ -49,6 +55,9 @@ its release date or touch its issues.
       <goals>
         <goal>create-new-jira-version</goal>
       </goals>
+      <configuration>
+        <versionStartDate>today</versionStartDate>
+      </configuration>
     </execution>
   </executions>
 </plugin>
