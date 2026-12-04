@@ -9,6 +9,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
 import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 
 /**
@@ -47,11 +48,14 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
     private String versionDescription;
 
     /**
-     * Start date of the new version, shown on Jira's Releases page: {@code today} for the day of the build, or a
-     * date as {@code yyyy-MM-dd}. Not set by default. An existing version is not changed.
+     * Start date of the new version, shown on Jira's Releases page: {@code today} (the default) for the day of the
+     * build, a date as {@code yyyy-MM-dd}, or {@code none} to leave it empty. An existing version is not changed. If
+     * Jira refuses the start date, the version is created without one, with a warning.
+     * <p>
+     * On the command line: {@code -Djira.versionStartDate=none}.
      */
-    @Parameter(property = "jira.versionStartDate")
-    private String versionStartDate;
+    @Parameter(property = "jira.versionStartDate", defaultValue = "today")
+    private String versionStartDate = "today";
 
     /**
      * Validates the specific parameters for this mojo
@@ -74,7 +78,8 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
 
     /** The parsed {@link #versionStartDate}, or null when it is not set. */
     private LocalDate startDate() throws MojoFailureException {
-        if ( versionStartDate == null || versionStartDate.trim().isEmpty() ) {
+        if ( versionStartDate == null || versionStartDate.trim().isEmpty()
+                || "none".equalsIgnoreCase(versionStartDate.trim()) ) {
             return null;
         }
         String value = versionStartDate.trim();
@@ -84,7 +89,8 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
         try {
             return LocalDate.parse(value);
         } catch (DateTimeParseException e) {
-            throw new MojoFailureException("versionStartDate must be today or a date as yyyy-MM-dd, not [" + value + "].");
+            throw new MojoFailureException("versionStartDate must be today, none or a date as yyyy-MM-dd, not ["
+                    + value + "].");
         }
     }
 
@@ -105,8 +111,22 @@ public class CreateNewVersionMojo extends AbstractJiraMojo {
 
         getLog().debug(String.format("New version description: [%s]", versionDescription));
 
-        JiraVersion created = client.createVersion(getJiraProjectKey(), newVersionName, versionDescription, startDate());
+        JiraVersion created = createVersion(client, newVersionName, startDate());
         getLog().info(String.format("Version created in %s for project key [%s] : %s", getSettingsKey(), getJiraProjectKey(), created.name()));
+    }
+
+    /** Creates the version, without the start date if Jira refuses it (older Jira, or a field it rejects). */
+    private JiraVersion createVersion(JiraClient client, String name, LocalDate startDate) {
+        try {
+            return client.createVersion(getJiraProjectKey(), name, versionDescription, startDate);
+        } catch (JiraException e) {
+            if ( startDate == null || e.status().orElse(0) != 400 ) {
+                throw e;
+            }
+            getLog().warn("Jira refused version " + name + " with a start date (" + e.getMessage() + "); creating it "
+                    + "without one. Set versionStartDate to none to skip the start date.");
+            return client.createVersion(getJiraProjectKey(), name, versionDescription, null);
+        }
     }
 
     /**

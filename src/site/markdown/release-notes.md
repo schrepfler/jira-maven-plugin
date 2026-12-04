@@ -105,24 +105,25 @@ full history in CI, for example with `actions/checkout` and `fetch-depth: 0`.
 
 ## In Jira's Releases page
 
-Jira shows a version's description on its Releases page. With `updateVersionDescription`
-(`-Djira.releaseNotes.updateVersionDescription=true`), the goal also writes the release notes there, replacing the
-description (since 0.15.0):
+Jira shows a version's description on its Releases page. Since 0.15.0 the goal also writes the release notes there,
+replacing the description. To turn it off:
 
 ```xml
 <configuration>
-  <format>PlainTextGenerator</format>
-  <updateVersionDescription>true</updateVersionDescription>
+  <updateVersionDescription>false</updateVersionDescription>
 </configuration>
 ```
 
-- The description gets exactly the text of the file. Jira shows it as plain text, so the plain-text or Markdown
-  format reads best; HTML shows its tags.
-- The version must exist in Jira; if it doesn't, the build fails after the file is written.
+or `-Djira.releaseNotes.updateVersionDescription=false` on the command line.
+
+- The description gets exactly the text of the file. Jira shows it as plain text, so the plain-text (default) or
+  Markdown format reads best; HTML shows its tags.
+- The previous description is shown in the build log, so text written by hand can be recovered.
 - Jira Cloud allows 16,384 bytes in a description. Longer notes are cut after the last line that fits, with a line
-  saying so, and the build warns. The file always has the full notes. If your Jira refuses the description for
-  another reason, the build fails with Jira's message.
+  saying so, and the build warns. The file always has the full notes.
 - Running the build again sends nothing when the description already holds the same notes.
+- Editing a version needs Jira's *Administer Projects* permission; reading the issues does not. When the description
+  cannot be written (no permission, no such version, or Jira refuses it), the build only warns.
 
 ## Number of issues
 

@@ -6,9 +6,9 @@ Keeps the fix versions of a Jira project in step with your Maven builds, and wri
 
 | Goal | What it does |
 |------|--------------|
-| [`create-new-jira-version`](create-new-jira-version-mojo.html) | Creates the development version (without `-SNAPSHOT`) in the Jira project, unless it already exists. |
+| [`create-new-jira-version`](create-new-jira-version-mojo.html) | Creates the development version (without `-SNAPSHOT`) in the Jira project, starting today, unless it already exists. |
 | [`release-jira-version`](release-jira-version-mojo.html) | Marks the version as released, with today's date. |
-| [`generate-release-notes`](generate-release-notes-mojo.html) | Writes the issues fixed in a version as plain text, Markdown or HTML. |
+| [`generate-release-notes`](generate-release-notes-mojo.html) | Writes the issues fixed in a version as plain text, Markdown or HTML, and puts them in the version's description in Jira. |
 
 It works with Jira Cloud and with Jira Server (7.0 and later) / Data Center, through Jira's REST API.
 

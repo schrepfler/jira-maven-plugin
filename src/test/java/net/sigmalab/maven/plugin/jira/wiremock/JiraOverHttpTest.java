@@ -303,11 +303,12 @@ class JiraOverHttpTest {
         File notes = tempDir.resolve("notes.md").toFile();
         GenerateReleaseNotesMojo mojo = releaseNotes(notes);
         mojo.setJiraURL(base);
+        mojo.setUpdateVersionDescription(false);
         mojo.execute();
 
         assertThat(notes.exists(), is(true));
         assertThat(issueRows(notes), hasSize(0));
-        // The version description is left alone unless asked for.
+        // Turned off: the version is not looked up or changed.
         jira.verify(0, getRequestedFor(urlPathEqualTo("/rest/api/latest/project/KEY")));
         jira.verify(0, putRequestedFor(anyUrl()));
     }
@@ -328,10 +329,10 @@ class JiraOverHttpTest {
     }
 
     private GenerateReleaseNotesMojo releaseNotesIntoDescription(File target) {
+        // On by default.
         GenerateReleaseNotesMojo mojo = releaseNotes(target);
         mojo.setJiraURL(base);
         mojo.setReleaseVersion("1.1-SNAPSHOT");
-        mojo.setUpdateVersionDescription(true);
         return mojo;
     }
 
@@ -391,16 +392,66 @@ class JiraOverHttpTest {
     }
 
     @Test
-    void anUnknownVersionFailsAfterTheFileIsWritten() throws Exception {
+    void anUnknownVersionOnlyWarns() throws Exception {
         searchFinds(1);
         jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY")).willReturn(okJson(project(version(1, "1.0", true)))));
 
         File notes = tempDir.resolve("notes.md").toFile();
-        MojoFailureException e = assertThrows(MojoFailureException.class, releaseNotesIntoDescription(notes)::execute);
+        releaseNotesIntoDescription(notes).execute();
 
-        assertThat(e.getMessage(), containsString("1.1"));
         assertThat(notes.exists(), is(true));
         jira.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void noPermissionToEditTheVersionOnlyWarns() throws Exception {
+        searchFinds(1);
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY")).willReturn(okJson(project(version(2, "1.1", false)))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(aResponse().withStatus(403)
+                .withHeader("Content-Type", "application/json")
+                .withBody("{\"errorMessages\":[\"You do not have permission to edit versions.\"],\"errors\":{}}")));
+
+        File notes = tempDir.resolve("notes.md").toFile();
+        releaseNotesIntoDescription(notes).execute();
+
+        assertThat(issueRows(notes), hasSize(1));
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
+    }
+
+    // --- start date ---------------------------------------------------------------------------------
+
+    @Test
+    void createsTheVersionWithTodayAsStartDate() throws Exception {
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY")).willReturn(okJson(project())));
+        jira.stubFor(post(urlPathEqualTo("/rest/api/latest/version")).willReturn(okJson(version(3, "2.0", false))));
+
+        CreateNewVersionMojo mojo = connect(new CreateNewVersionMojo());
+        mojo.setJiraURL(base);
+        mojo.setDevelopmentVersion("2.0-SNAPSHOT");
+        mojo.execute();
+
+        jira.verify(postRequestedFor(urlPathEqualTo("/rest/api/latest/version"))
+                .withRequestBody(matchingJsonPath("$.startDate", equalTo(java.time.LocalDate.now().toString()))));
+    }
+
+    @Test
+    void anOlderJiraRefusingTheStartDateGetsTheVersionWithoutOne() throws Exception {
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY")).willReturn(okJson(project())));
+        jira.stubFor(post(urlPathEqualTo("/rest/api/latest/version")).atPriority(1)
+                .withRequestBody(matchingJsonPath("$.startDate"))
+                .willReturn(aResponse().withStatus(400).withHeader("Content-Type", "application/json")
+                        .withBody("{\"errorMessages\":[\"Unrecognized field \\\"startDate\\\"\"],\"errors\":{}}")));
+        jira.stubFor(post(urlPathEqualTo("/rest/api/latest/version")).atPriority(2)
+                .willReturn(okJson(version(3, "2.0", false))));
+
+        CreateNewVersionMojo mojo = connect(new CreateNewVersionMojo());
+        mojo.setJiraURL(base);
+        mojo.setDevelopmentVersion("2.0-SNAPSHOT");
+        mojo.execute();
+
+        jira.verify(2, postRequestedFor(urlPathEqualTo("/rest/api/latest/version")));
+        jira.verify(postRequestedFor(urlPathEqualTo("/rest/api/latest/version"))
+                .withRequestBody(equalToJson("{\"name\":\"2.0\",\"project\":\"KEY\",\"released\":false,\"archived\":false}")));
     }
 
     @Test

@@ -19,6 +19,7 @@ import org.apache.maven.plugins.annotations.Mojo;
 import org.apache.maven.plugins.annotations.Parameter;
 
 import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
 import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 
@@ -133,15 +134,18 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     List<String> commitSections;
 
     /**
-     * Also writes the release notes into the Jira version's description, where Jira's Releases page shows them.
-     * This replaces the description. Jira Cloud allows 16,384 bytes there; longer notes are cut at a line, with a
-     * note saying so. The version must exist in Jira. The notes are written exactly as in the file, so the plain
-     * text or Markdown format reads best there. A description that already holds the notes is not sent again.
+     * Also writes the release notes into the Jira version's description, where Jira's Releases page shows them (on by
+     * default). This replaces the description; the previous text is shown in the build log. Jira Cloud allows 16,384
+     * bytes there; longer notes are cut at a line, with a note saying so. The notes are written exactly as in the
+     * file, so the plain text or Markdown format reads best there. A description that already holds the notes is
+     * not sent again. Editing a version needs Jira's Administer Projects permission: when the description cannot be
+     * written (no permission, no such version, Jira refuses it), the build only warns.
      * <p>
-     * On the command line: {@code -Djira.releaseNotes.updateVersionDescription=true}.
+     * To turn it off: {@code <updateVersionDescription>false</updateVersionDescription>}, or on the command line
+     * {@code -Djira.releaseNotes.updateVersionDescription=false}.
      */
-    @Parameter(property = "jira.releaseNotes.updateVersionDescription", defaultValue = "false")
-    boolean updateVersionDescription;
+    @Parameter(property = "jira.releaseNotes.updateVersionDescription", defaultValue = "true")
+    boolean updateVersionDescription = true;
 
     /** The most Jira Cloud stores in a version description, in UTF-8 bytes. */
     static final int MAX_DESCRIPTION_BYTES = 16384;
@@ -244,15 +248,33 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         }
     }
 
-    /** Writes the notes into the description of the release's Jira version, unless it already holds them. */
-    private void updateVersionDescription(JiraClient client, String notes) throws MojoFailureException {
+    /**
+     * Writes the notes into the description of the release's Jira version, unless it already holds them. Problems
+     * only warn: the notes are in the file, and this goal used to need nothing but read access.
+     */
+    private void updateVersionDescription(JiraClient client, String notes) {
         String name = releaseVersion.replace("-SNAPSHOT", "");
-        JiraVersion version = client.versions(getJiraProjectKey()).stream()
-                .filter(v -> v.name().equalsIgnoreCase(name))
-                .findFirst()
-                .orElseThrow(() -> new MojoFailureException("Version " + name + " does not exist in Jira project "
-                        + getJiraProjectKey() + ", so its description cannot hold the release notes. The notes are in "
-                        + targetFile + "."));
+        try {
+            JiraVersion version = client.versions(getJiraProjectKey()).stream()
+                    .filter(v -> v.name().equalsIgnoreCase(name))
+                    .findFirst()
+                    .orElse(null);
+            if ( version == null ) {
+                getLog().warn("Version " + name + " does not exist in Jira project " + getJiraProjectKey()
+                        + ", so the release notes are not written into its description.");
+                return;
+            }
+            writeDescription(client, version, notes);
+        } catch (JiraException e) {
+            String hint = e.status().orElse(0) == 403 || e.status().orElse(0) == 401
+                    ? " Editing a version needs Jira's Administer Projects permission." : "";
+            getLog().warn("Could not write the release notes into the description of version " + name + " in Jira: "
+                    + e.getMessage() + "." + hint + " The notes are in " + targetFile
+                    + ". Set updateVersionDescription to false to skip this.");
+        }
+    }
+
+    private void writeDescription(JiraClient client, JiraVersion version, String notes) {
 
         String description = description(notes);
         if ( !description.equals(notes) ) {
@@ -266,6 +288,9 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         }
         client.updateVersionDescription(version, description);
         getLog().info("Release notes written into the description of version " + version.name() + " in Jira.");
+        if ( version.description() != null && !version.description().isBlank() ) {
+            getLog().info("Its previous description was: " + version.description());
+        }
     }
 
     /** The notes, cut at a line with a note saying so when they are longer than Jira allows. */

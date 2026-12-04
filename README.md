@@ -9,9 +9,9 @@ Works with Jira Cloud, Jira Server (7.0 and later) and Jira Data Center.
 
 | Goal | What it does |
 |------|--------------|
-| `jira:create-new-jira-version` | Creates the development version (without `-SNAPSHOT`) in the Jira project, unless it already exists |
+| `jira:create-new-jira-version` | Creates the development version (without `-SNAPSHOT`) in the Jira project, starting today, unless it already exists |
 | `jira:release-jira-version` | Marks the version as released, with today's date; optionally handles its unresolved issues |
-| `jira:generate-release-notes` | Writes the issues fixed in a version as plain text, Markdown or HTML, optionally with the release's conventional commits |
+| `jira:generate-release-notes` | Writes the issues fixed in a version as plain text, Markdown or HTML, optionally with the release's conventional commits, and puts the notes in the version's description in Jira |
 
 **Documentation: <https://schrepfler.github.io/jira-maven-plugin/>**: usage, authentication, release notes, use with
 the Maven Release Plugin, and a reference page for every goal and parameter.

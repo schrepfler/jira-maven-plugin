@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Test;
 
 import net.sigmalab.maven.plugin.jira.CreateNewVersionMojo;
 import net.sigmalab.maven.plugin.jira.client.JiraClient;
+import net.sigmalab.maven.plugin.jira.client.JiraException;
 import net.sigmalab.maven.plugin.jira.client.JiraVersion;
 
 /**
@@ -62,7 +63,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "v4.0", null, null);
+        verify(client).createVersion("KEY", "v4.0", null, LocalDate.now());
     }
 
     @Test
@@ -71,7 +72,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "5.0-beta-2", null, null);
+        verify(client).createVersion("KEY", "5.0-beta-2", null, LocalDate.now());
     }
 
     @Test
@@ -82,7 +83,7 @@ public class CreateNewVersionMojoTest {
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "my-component-5.0-beta-2", null, null);
+        verify(client).createVersion("KEY", "my-component-5.0-beta-2", null, LocalDate.now());
     }
 
     @Test
@@ -106,13 +107,34 @@ public class CreateNewVersionMojoTest {
     }
 
     @Test
-    public void startDateTodayIsTheBuildDate() throws MojoExecutionException, MojoFailureException {
+    public void startDateNoneLeavesItEmpty() throws MojoExecutionException, MojoFailureException {
         jiraVersionMojo.setDevelopmentVersion("4.0-SNAPSHOT");
-        jiraVersionMojo.setVersionStartDate("today");
+        jiraVersionMojo.setVersionStartDate("none");
 
         jiraVersionMojo.execute();
 
-        verify(client).createVersion("KEY", "4.0", null, LocalDate.now());
+        verify(client).createVersion("KEY", "4.0", null, null);
+    }
+
+    @Test
+    public void startDateRefusedByJiraCreatesTheVersionWithoutIt() throws MojoExecutionException, MojoFailureException {
+        jiraVersionMojo.setDevelopmentVersion("4.0-SNAPSHOT");
+        when(client.createVersion("KEY", "4.0", null, LocalDate.now()))
+                .thenThrow(new JiraException(400, "Unrecognized field \"startDate\""));
+
+        jiraVersionMojo.execute();
+
+        verify(client).createVersion("KEY", "4.0", null, null);
+    }
+
+    @Test
+    public void otherErrorsAreNotRetried() {
+        jiraVersionMojo.setDevelopmentVersion("4.0-SNAPSHOT");
+        when(client.createVersion("KEY", "4.0", null, LocalDate.now())).thenThrow(new JiraException(403, "Forbidden"));
+
+        assertThrows(MojoExecutionException.class, jiraVersionMojo::execute);
+
+        verify(client, never()).createVersion("KEY", "4.0", null, null);
     }
 
     @Test
