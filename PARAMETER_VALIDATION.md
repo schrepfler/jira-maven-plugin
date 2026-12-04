@@ -113,6 +113,8 @@ All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no othe
 | Output file | Checks if target file is a directory | "Target release note filename already exists and is a directory" |
 | `columns` | Known column names or `customfield_NNNNN` | "Unknown release-notes column(s) [...]" |
 | `groupBy` | Same names as `columns`, or `none` | "Unknown release-notes column(s) [...]" |
+| `commitSections` (with `commits`) | Each entry `type=Title`, neither blank, type not `breaking` | "Invalid commitSections entry '...'" / "commitSections cannot use the type 'breaking'..." |
+| `commitTagPattern` (with `commits`) | Not blank | "commitTagPattern must not be empty, for example v*." |
 
 #### Columns and grouping
 

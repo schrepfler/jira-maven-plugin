@@ -7,11 +7,17 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 import com.atlassian.jira.rest.client.api.IssueRestClient;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 
+import net.sigmalab.maven.plugin.jira.commits.CommitReport;
+import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
 import net.sigmalab.maven.plugin.jira.formats.IssueColumns.Column;
 
 public abstract class Generator {
@@ -23,6 +29,7 @@ public abstract class Generator {
     private String afterText;
     private List<Column> columns = IssueColumns.parse(null);
     private Column groupBy;
+    private CommitReport commitReport;
     
     public Generator(JiraRestClient r, Iterable<Issue> i, String u, String b, String a) {
         this.restClient = r;
@@ -65,6 +72,15 @@ public abstract class Generator {
             }
         }
         
+        if ( commitReport != null ) {
+            for ( CommitReport.Section section : commitReport.sections() ) {
+                ps.print(addCommitSection(section.title(), section.commits()));
+            }
+            if ( commitReport.hasGaps() ) {
+                ps.print(addCommitGaps(commitReport.issuesWithoutCommit(), commitReport.commitsWithoutIssue()));
+            }
+        }
+
         // Only print the afterText if it's been specified (blank counts as not specified).
         if ( hasText(this.getAfterText()) ) {
             ps.println(this.addHorizontalRule());
@@ -127,6 +143,85 @@ public abstract class Generator {
             return;
         }
         this.groupBy = IssueColumns.parse(java.util.Collections.singletonList(name)).get(0);
+    }
+
+    /** The release's conventional commits, printed after the issues; null when not requested. */
+    public void setCommitReport(CommitReport commitReport) {
+        this.commitReport = commitReport;
+    }
+
+    protected CommitReport getCommitReport() {
+        return commitReport;
+    }
+
+    /**
+     * One section of conventional commits, such as Features. Formats may override it; the default is plain text.
+     * Printed as is: include line breaks.
+     */
+    public String addCommitSection(String title, List<ConventionalCommit> commits) {
+        StringBuilder text = new StringBuilder("\n").append(title).append('\n').append("-".repeat(title.length()))
+                .append('\n');
+        for ( ConventionalCommit commit : commits ) {
+            text.append("- ").append(commitText(commit, Function.identity(), Function.identity(), ConventionalCommit::shortHash))
+                    .append('\n');
+        }
+        return text.toString();
+    }
+
+    /**
+     * The gaps between Jira and git: issues no commit mentions, and shown commits that mention no issue. Formats may
+     * override it; the default is plain text. Printed as is: include line breaks.
+     */
+    public String addCommitGaps(List<String> issuesWithoutCommit, List<ConventionalCommit> commitsWithoutIssue) {
+        StringBuilder text = new StringBuilder("\nGaps\n----\n");
+        if ( !issuesWithoutCommit.isEmpty() ) {
+            text.append("Issues without a commit: ").append(String.join(", ", issuesWithoutCommit)).append('\n');
+        }
+        if ( !commitsWithoutIssue.isEmpty() ) {
+            text.append("Commits without an issue:\n");
+            for ( ConventionalCommit commit : commitsWithoutIssue ) {
+                text.append("- ").append(commitText(commit, Function.identity(), Function.identity(), ConventionalCommit::shortHash))
+                        .append('\n');
+            }
+        }
+        return text.toString();
+    }
+
+    /**
+     * Renders {@code type(scope)!: description (KEY-n) hash}: issue keys in the header are rendered in place with
+     * {@code key}, keys found only in the body are listed after it, and plain text goes through {@code escape}.
+     *
+     * @param escape escapes plain text for the format
+     * @param key renders an issue key, such as a link
+     * @param hash renders the commit's short hash, given the commit
+     */
+    protected String commitText(ConventionalCommit commit, Function<String, String> escape, Function<String, String> key,
+            Function<ConventionalCommit, String> hash) {
+        StringBuilder text = new StringBuilder();
+        String header = commit.header();
+        List<String> keys = commit.issueKeys();
+        int at = 0;
+        if ( !keys.isEmpty() ) {
+            Pattern anyKey = Pattern.compile("\\b(" + keys.stream().map(Pattern::quote).collect(Collectors.joining("|"))
+                    + ")\\b");
+            Matcher m = anyKey.matcher(header);
+            while ( m.find() ) {
+                text.append(escape.apply(header.substring(at, m.start()))).append(key.apply(m.group()));
+                at = m.end();
+            }
+        }
+        text.append(escape.apply(header.substring(at)));
+        List<String> bodyOnly = keys.stream().filter(k -> !Pattern.compile("\\b" + Pattern.quote(k) + "\\b")
+                .matcher(header).find()).collect(Collectors.toList());
+        if ( !bodyOnly.isEmpty() ) {
+            text.append(" (").append(bodyOnly.stream().map(key).collect(Collectors.joining(", "))).append(')');
+        }
+        return text.append(' ').append(hash.apply(commit)).toString();
+    }
+
+    /** The browser link to an issue, by key. */
+    protected String issueUrl(String issueKey) {
+        return JiraUrl.parse(jiraUrl).issueUrl(issueKey);
     }
 
     /** The configured columns, in order. */

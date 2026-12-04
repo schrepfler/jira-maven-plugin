@@ -1,6 +1,10 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
 
+import java.util.List;
+import java.util.stream.Collectors;
+
+import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 
@@ -67,6 +71,45 @@ public class HtmlGenerator extends Generator {
     @Override
     public String addGroupHeading(String group) {
         return "<h3>" + escape(group) + "</h3>";
+    }
+
+    @Override
+    public String addCommitSection(String title, List<ConventionalCommit> commits) {
+        StringBuilder html = new StringBuilder("<h2>").append(escape(title)).append("</h2>\n<ul>\n");
+        for ( ConventionalCommit commit : commits ) {
+            html.append("<li>").append(html(commit)).append("</li>\n");
+        }
+        return html.append("</ul>\n").toString();
+    }
+
+    @Override
+    public String addCommitGaps(List<String> issuesWithoutCommit, List<ConventionalCommit> commitsWithoutIssue) {
+        StringBuilder html = new StringBuilder("<h2>Gaps</h2>\n<ul>\n");
+        if ( !issuesWithoutCommit.isEmpty() ) {
+            html.append("<li>Issues without a commit: ")
+                .append(issuesWithoutCommit.stream().map(this::keyLink).collect(Collectors.joining(", ")))
+                .append("</li>\n");
+        }
+        if ( !commitsWithoutIssue.isEmpty() ) {
+            html.append("<li>Commits without an issue:\n<ul>\n");
+            for ( ConventionalCommit commit : commitsWithoutIssue ) {
+                html.append("<li>").append(html(commit)).append("</li>\n");
+            }
+            html.append("</ul></li>\n");
+        }
+        return html.append("</ul>\n").toString();
+    }
+
+    private String html(ConventionalCommit commit) {
+        return commitText(commit, HtmlGenerator::escape, this::keyLink, c -> {
+            String hash = "<code>" + escape(c.shortHash()) + "</code>";
+            return getCommitReport().commitUrl(c).map(url -> "<a href=\"" + escape(url) + "\">" + hash + "</a>")
+                    .orElse(hash);
+        });
+    }
+
+    private String keyLink(String key) {
+        return "<a href=\"" + escape(issueUrl(key)) + "\">" + escape(key) + "</a>";
     }
 
     @Override

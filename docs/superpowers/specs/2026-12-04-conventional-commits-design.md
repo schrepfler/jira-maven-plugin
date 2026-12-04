@@ -33,6 +33,7 @@ Commits listed:
   recent tag matching `commitTagPattern`, found by `git describe`, ignoring tags that point at HEAD. That way building
   from the release tag itself still finds the previous release. With no such tag, the range is all of HEAD's history.
 - Merge commits are skipped (`--no-merges`).
+- Within each section commits are listed newest first, as `git log` lists them.
 - Non-conventional commits and commits of types without a section (chore, docs, refactor, test, build, ci, style...)
   are not shown and do not count as gaps. The log reports how many commits were read, shown and skipped.
 
@@ -50,10 +51,10 @@ first line. The type is matched case-insensitively against `commitSections`.
 | `commits` | `jira.releaseNotes.commits` | `false` | Turns the feature on |
 | `commitsSince` | `jira.releaseNotes.commitsSince` | (previous tag) | Start of the range, overriding tag detection |
 | `commitTagPattern` | `jira.releaseNotes.commitTagPattern` | `v*` | `git describe --match` glob for release tags |
-| `commitSections` | | `feat=Features, fix=Fixes, perf=Performance` | Ordered map: commit type → section title |
+| `commitSections` | `jira.releaseNotes.commitSections` | `feat=Features, fix=Fixes, perf=Performance` | Ordered list of `type=Title` entries (a list rather than a map: Maven does not keep map parameters in order, and a list also works with `-D`) |
 
-Validation (fails before Jira or git is contacted): `commitSections` must not have blank types or titles, and must
-not use the type `breaking`.
+Validation when `commits=true` (fails before Jira or git is contacted): every `commitSections` entry is `type=Title`
+with neither side blank, the type is not `breaking`, and `commitTagPattern` is not blank.
 
 ## Components
 

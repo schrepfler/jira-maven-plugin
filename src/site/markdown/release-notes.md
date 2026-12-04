@@ -56,6 +56,53 @@ with an empty value go under `(none)`.
 </configuration>
 ```
 
+## Commits
+
+With `commits` (`-Djira.releaseNotes.commits=true`) the release notes also list the release's
+[conventional commits](https://www.conventionalcommits.org/en/v1.0.0/), read with the `git` command line, after the
+issues:
+
+```markdown
+## Breaking changes
+- feat(api)!: replace /search [KEY-12](https://jira.example.com/browse/KEY-12) [`a1b2c3d`](https://github.com/o/r/commit/a1b2c3d…)
+## Features
+- feat(ui): dark mode `9f8e7d6`
+## Fixes
+- fix: totals ([KEY-3](https://jira.example.com/browse/KEY-3)) `1234abc`
+## Gaps
+- Issues without a commit: [KEY-9](https://jira.example.com/browse/KEY-9)
+- Commits without an issue:
+  - feat(ui): dark mode `9f8e7d6`
+```
+
+- **Which commits:** from the previous release tag up to HEAD, merges excluded, newest first. The previous tag is the
+  latest tag matching `commitTagPattern` (default `v*`) that HEAD descends from; tags on HEAD itself are skipped, so
+  building from the release tag works. `commitsSince` (a tag, branch or commit) sets the start explicitly. With no
+  earlier tag, all history is used.
+- **Sections:** commits marked breaking (`!` or a `BREAKING CHANGE:` footer) come first, whatever their type. Then
+  one section per `commitSections` entry, in order, default `feat=Features, fix=Fixes, perf=Performance`. Other
+  types (chore, docs, refactor...) and messages that are not conventional are left out.
+- **Issues:** keys of the project (`KEY-123`) anywhere in a commit message link the commit to the issue.
+- **Gaps:** issues of the release that no commit mentions, and shown commits that mention no issue.
+- **Links:** issue keys link to Jira; commit hashes link to the commit when the POM's `<scm><url>` is on GitHub or
+  GitLab.
+
+```xml
+<configuration>
+  <format>MarkDownGenerator</format>
+  <commits>true</commits>
+  <commitSections>
+    <commitSection>feat=New features</commitSection>
+    <commitSection>fix=Bug fixes</commitSection>
+    <commitSection>docs=Documentation</commitSection>
+  </commitSections>
+</configuration>
+```
+
+Problems with git (not installed, not a repository, an unknown `commitsSince`) do not fail the build: the release
+notes are written without commits, with a warning. In a shallow clone the previous tag may be missing: fetch the
+full history in CI, for example with `actions/checkout` and `fetch-depth: 0`.
+
 ## Number of issues
 
 The search reads every page of results up to `maxIssues` (default 500) and warns when more issues matched.

@@ -1,6 +1,10 @@
 package net.sigmalab.maven.plugin.jira.formats;
 
 
+import java.util.List;
+import java.util.stream.Collectors;
+
+import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
 import com.atlassian.jira.rest.client.api.JiraRestClient;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 
@@ -50,6 +54,47 @@ public class MarkDownGenerator extends Generator {
     public String addGroupHeading(String group) {
         // A blank line ends the previous table and separates the heading from the next one.
         return "### " + escapeCell(group) + "\n";
+    }
+
+    @Override
+    public String addCommitSection(String title, List<ConventionalCommit> commits) {
+        StringBuilder text = new StringBuilder("\n## ").append(escapeInline(title)).append("\n\n");
+        for ( ConventionalCommit commit : commits ) {
+            text.append("- ").append(markdown(commit)).append('\n');
+        }
+        return text.toString();
+    }
+
+    @Override
+    public String addCommitGaps(List<String> issuesWithoutCommit, List<ConventionalCommit> commitsWithoutIssue) {
+        StringBuilder text = new StringBuilder("\n## Gaps\n\n");
+        if ( !issuesWithoutCommit.isEmpty() ) {
+            text.append("- Issues without a commit: ")
+                .append(issuesWithoutCommit.stream().map(this::keyLink).collect(Collectors.joining(", "))).append('\n');
+        }
+        if ( !commitsWithoutIssue.isEmpty() ) {
+            text.append("- Commits without an issue:\n");
+            for ( ConventionalCommit commit : commitsWithoutIssue ) {
+                text.append("  - ").append(markdown(commit)).append('\n');
+            }
+        }
+        return text.toString();
+    }
+
+    private String markdown(ConventionalCommit commit) {
+        return commitText(commit, MarkDownGenerator::escapeInline, this::keyLink, c -> {
+            String hash = "`" + c.shortHash() + "`";
+            return getCommitReport().commitUrl(c).map(url -> "[" + hash + "](" + url + ")").orElse(hash);
+        });
+    }
+
+    private String keyLink(String key) {
+        return "[" + escapeInline(key) + "](" + issueUrl(key) + ")";
+    }
+
+    /** Escapes Markdown inline syntax in text taken from commits. */
+    static String escapeInline(String text) {
+        return text.replaceAll("([\\\\`*_\\[\\]<>#|])", "\\\\$1").replaceAll("\\R", " ");
     }
 
     @Override

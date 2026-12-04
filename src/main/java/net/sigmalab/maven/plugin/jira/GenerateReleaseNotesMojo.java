@@ -24,6 +24,9 @@ import com.atlassian.jira.rest.client.api.RestClientException;
 import com.atlassian.jira.rest.client.api.domain.Issue;
 import com.atlassian.jira.rest.client.api.domain.SearchResult;
 
+import net.sigmalab.maven.plugin.jira.commits.CommitHistory;
+import net.sigmalab.maven.plugin.jira.commits.CommitReport;
+import net.sigmalab.maven.plugin.jira.commits.GitException;
 import net.sigmalab.maven.plugin.jira.formats.Generator;
 import net.sigmalab.maven.plugin.jira.formats.IssueColumns;
 
@@ -118,6 +121,37 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
     String groupBy;
 
     /**
+     * Adds the release's conventional commits (https://www.conventionalcommits.org), read with the git command
+     * line, after the issues: Breaking changes, then one section per commitSections entry, then the gaps
+     * between Jira and git. Git problems (no git, not a repository...) only produce a warning.
+     */
+    @Parameter(property = "jira.releaseNotes.commits", defaultValue = "false")
+    boolean commits;
+
+    /** Start of the commit range (a tag, branch or commit); by default the previous release tag. */
+    @Parameter(property = "jira.releaseNotes.commitsSince")
+    String commitsSince;
+
+    /** Which tags are release tags, as a git describe --match glob, when finding the previous release. */
+    @Parameter(property = "jira.releaseNotes.commitTagPattern", defaultValue = "v*")
+    String commitTagPattern = "v*";
+
+    /**
+     * Commit type to section title, in order, as type=Title entries. Defaults to feat=Features, fix=Fixes,
+     * perf=Performance. Breaking commits of any type always come first, under Breaking changes.
+     */
+    @Parameter(property = "jira.releaseNotes.commitSections")
+    List<String> commitSections;
+
+    /** The project directory, whose git history is read. */
+    @Parameter(defaultValue = "${project.basedir}", readonly = true)
+    File basedir;
+
+    /** The project's SCM URL, used to link commits on GitHub and GitLab. */
+    @Parameter(defaultValue = "${project.scm.url}", readonly = true)
+    String scmUrl;
+
+    /**
      * Validates the specific parameters for this mojo
      * 
      * @throws MojoFailureException if validation fails
@@ -153,6 +187,17 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
             throw new MojoFailureException(e.getMessage(), e);
         }
 
+        if ( commits ) {
+            if ( commitTagPattern == null || commitTagPattern.trim().isEmpty() ) {
+                throw new MojoFailureException("commitTagPattern must not be empty, for example v*.");
+            }
+            try {
+                CommitReport.parseSections(commitSections);
+            } catch (IllegalArgumentException e) {
+                throw new MojoFailureException(e.getMessage(), e);
+            }
+        }
+
         // Validate targetFile, defaulting it from the build directory and the format
         if (targetFile == null) {
             if (outputDirectory == null) {
@@ -179,6 +224,7 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         
         List<Issue> issues = getIssues(jiraRestClient);
         getLog().info("Found " + issues.size() + " issues.");
+        commitReport = commits ? readCommits(issues) : null;
 
         try {
             output(jiraRestClient, issues);
@@ -280,6 +326,36 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
         return gone || message.contains("search/jql") || message.contains("has been removed");
     }
 
+    private CommitReport commitReport;
+
+    /** The release's commits from git, or null (with a warning) when git cannot provide them. */
+    private CommitReport readCommits(List<Issue> issues) {
+        File directory = basedir != null ? basedir : new File(".");
+        try {
+            CommitHistory history = CommitHistory.in(directory);
+            if ( history.isShallow() ) {
+                getLog().warn("The git repository is a shallow clone, so the previous release tag and older commits may "
+                        + "be missing. Fetch the full history, for example actions/checkout with fetch-depth: 0.");
+            }
+            String since = commitsSince != null && !commitsSince.trim().isEmpty() ? commitsSince.trim()
+                    : history.previousTag(commitTagPattern.trim()).orElse(null);
+            CommitReport report = CommitReport.of(history.commits(since), getJiraProjectKey(),
+                    issues.stream().map(Issue::getKey).collect(java.util.stream.Collectors.toList()),
+                    CommitReport.parseSections(commitSections), scmUrl);
+            getLog().info("Commits " + (since != null ? "since " + since : "in the whole history") + ": " + report.read()
+                    + " read, " + report.shown() + " shown, " + (report.read() - report.shown())
+                    + " not shown (not conventional, or a type without a section).");
+            if ( report.hasGaps() ) {
+                getLog().info(report.issuesWithoutCommit().size() + " issue(s) without a commit, "
+                        + report.commitsWithoutIssue().size() + " commit(s) without an issue.");
+            }
+            return report;
+        } catch (GitException e) {
+            getLog().warn("Release notes are written without commits: " + e.getMessage());
+            return null;
+        }
+    }
+
     /**
      * Writes issues to output
      * 
@@ -337,6 +413,7 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
             }
 
             generator.setColumns(columns);
+            generator.setCommitReport(commitReport);
             generator.setGroupBy(groupBy);
             generator.output(ps);
             getLog().info("Release notes generated.");
@@ -422,5 +499,28 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
 
     public void setGroupBy(String groupBy) {
         this.groupBy = groupBy;
+    }
+    public void setCommits(boolean commits) {
+        this.commits = commits;
+    }
+
+    public void setCommitsSince(String commitsSince) {
+        this.commitsSince = commitsSince;
+    }
+
+    public void setCommitTagPattern(String commitTagPattern) {
+        this.commitTagPattern = commitTagPattern;
+    }
+
+    public void setCommitSections(List<String> commitSections) {
+        this.commitSections = commitSections;
+    }
+
+    public void setBasedir(File basedir) {
+        this.basedir = basedir;
+    }
+
+    public void setScmUrl(String scmUrl) {
+        this.scmUrl = scmUrl;
     }
 }
