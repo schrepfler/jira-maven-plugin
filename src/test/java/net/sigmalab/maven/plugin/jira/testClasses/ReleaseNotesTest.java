@@ -84,6 +84,10 @@ public class ReleaseNotesTest {
     private File generate(GenerateReleaseNotesMojo mojo, String format) throws Exception {
         File target = File.createTempFile("releaseNotes", ".txt");
         target.deleteOnExit();
+        return generate(mojo, format, target);
+    }
+
+    private File generate(GenerateReleaseNotesMojo mojo, String format, File target) throws Exception {
         mojo.setJiraUser("user");
         mojo.setJiraPassword("password");
         mojo.setJiraURL(URL);
@@ -362,5 +366,67 @@ public class ReleaseNotesTest {
             assertThat(e.getMessage(), containsString("has no constructor (Iterable<JiraIssue> issues, String jiraUrl, "
                     + "String beforeText, String afterText)"));
         }
+    }
+
+    /** A custom format that breaks while writing. */
+    public static class FailingFormat extends PlainTextGenerator {
+        public FailingFormat(Iterable<JiraIssue> issues, String jiraUrl, String beforeText, String afterText) {
+            super(issues, jiraUrl, beforeText, afterText);
+        }
+
+        @Override
+        public String addRow(JiraIssue issue) {
+            throw new IllegalStateException("boom");
+        }
+    }
+
+    @Test
+    public void formatThatCannotBeUsedLeavesTheExistingFileAlone() throws Exception {
+        serveIssues(2, 50, new AtomicReference<>());
+        File target = File.createTempFile("releaseNotes", ".txt");
+        target.deleteOnExit();
+
+        for ( String format : List.of("com.example.NoSuchFormat", OldFormat.class.getName(), String.class.getName(),
+                FailingFormat.class.getName()) ) {
+            Files.write(target.toPath(), "previous notes".getBytes(StandardCharsets.UTF_8));
+            GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+            mojo.setReleaseVersion("1.0");
+            try {
+                generate(mojo, format, target);
+                fail("Expected the build to fail for " + format);
+            } catch (MojoFailureException e) {
+                assertThat(e.getMessage(), containsString("Unable to generate release notes"));
+            }
+            assertThat(format, new String(Files.readAllBytes(target.toPath()), StandardCharsets.UTF_8), is("previous notes"));
+        }
+    }
+
+    @Test
+    public void classThatIsNotAFormatSaysSo() throws Exception {
+        serveIssues(2, 50, new AtomicReference<>());
+        GenerateReleaseNotesMojo mojo = new GenerateReleaseNotesMojo();
+        mojo.setReleaseVersion("1.0");
+        try {
+            generate(mojo, String.class.getName());
+            fail("Expected the build to fail");
+        } catch (MojoFailureException e) {
+            assertThat(e.getMessage(), containsString("[java.lang.String] is not a release-note format"));
+            assertThat(e.getMessage(), not(containsString("Jira request failed")));
+        }
+    }
+
+    @Test
+    public void markdownBeforeTextIsNotAHeading() {
+        String md = render(new MarkDownGenerator(trickyIssue(), URL, "Before", "After")).replace("\r\n", "\n");
+
+        // "Before" directly above "---" would be a heading.
+        assertThat(md, containsString("Before\n\n---\n\n| ISSUE KEY"));
+        assertThat(md, containsString("|\n\n---\n\nAfter"));
+    }
+
+    @Test
+    public void htmlDeclaresItsCharset() {
+        assertThat(render(new HtmlGenerator(trickyIssue(), URL, null, null)),
+                containsString("<meta charset=\"utf-8\">"));
     }
 }

@@ -8,7 +8,11 @@ import net.sigmalab.maven.plugin.jira.commits.ConventionalCommit;
 import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 
 public class MarkDownGenerator extends Generator {
-    static final String HORIZONTAL_RULE = "---";
+    /**
+     * With a blank line on each side: directly under a line of text, {@code ---} would turn that line (the
+     * beforeText) into a heading, and a table needs a blank line before the text that follows it.
+     */
+    static final String HORIZONTAL_RULE = "\n---\n";
     
     public MarkDownGenerator(Iterable<JiraIssue> i, String u, String b, String a) {
         super(i, u, b, a);

@@ -9,6 +9,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
+import java.util.regex.Matcher;
 
 /**
  * The conventional commits of a release, by section, with the gaps between them and the release's Jira issues.
@@ -20,6 +22,8 @@ public final class CommitReport {
 
     /** Commit type to section title, in order, when none are configured. */
     public static final List<String> DEFAULT_SECTIONS = List.of("feat=Features", "fix=Fixes", "perf=Performance");
+
+    private static final Pattern GITHUB_REPOSITORY = Pattern.compile("^(https?://[^/]+/[^/]+/[^/]+)");
 
     /** A titled list of commits. */
     public record Section(String title, List<ConventionalCommit> commits) {
@@ -111,18 +115,24 @@ public final class CommitReport {
     /**
      * The prefix of commit links for a GitHub or GitLab project URL, such as
      * {@code https://github.com/o/r/commit/}; null for other or missing URLs.
+     * <p>
+     * The URL may point below the repository: Maven appends the module's path to an inherited
+     * {@code <scm><url>}, and some POMs link to {@code /tree/<branch>}. On GitHub the repository is always
+     * {@code owner/repo}; on GitLab, where groups nest, only {@code /-/...}, {@code /tree/...} and
+     * {@code /blob/...} suffixes can be told apart from the project path.
      */
     static String commitLinkBase(String scmUrl) {
         if ( scmUrl == null || !scmUrl.strip().matches("https?://.+") ) {
             return null;
         }
-        String url = scmUrl.strip().replaceFirst("/+$", "").replaceFirst("\\.git$", "");
+        String url = scmUrl.strip().replaceFirst("[?#].*$", "").replaceFirst("/+$", "");
         String host = url.replaceFirst("https?://", "").replaceFirst("/.*", "").toLowerCase(Locale.ROOT);
         if ( host.equals("github.com") ) {
-            return url + "/commit/";
+            Matcher repository = GITHUB_REPOSITORY.matcher(url);
+            return repository.find() ? repository.group(1).replaceFirst("\\.git$", "") + "/commit/" : null;
         }
         if ( host.equals("gitlab.com") || host.startsWith("gitlab.") ) {
-            return url + "/-/commit/";
+            return url.replaceFirst("/(-|tree|blob)(/.*)?$", "").replaceFirst("\\.git$", "") + "/-/commit/";
         }
         return null;
     }

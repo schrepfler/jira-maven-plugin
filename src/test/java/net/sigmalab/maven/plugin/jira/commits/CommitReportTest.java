@@ -104,6 +104,13 @@ class CommitReportTest {
         assertThat(CommitReport.commitLinkBase("https://gitlab.com/g/p"), is("https://gitlab.com/g/p/-/commit/"));
         assertThat(CommitReport.commitLinkBase("https://gitlab.example.com/g/p"),
                 is("https://gitlab.example.com/g/p/-/commit/"));
+        // A module's inherited URL (Maven appends the module path) and links to a branch still find the repository.
+        assertThat(CommitReport.commitLinkBase("https://github.com/o/r/my-module"), is("https://github.com/o/r/commit/"));
+        assertThat(CommitReport.commitLinkBase("https://github.com/o/r/tree/main"), is("https://github.com/o/r/commit/"));
+        assertThat(CommitReport.commitLinkBase("https://github.com/o"), is(nullValue()));
+        assertThat(CommitReport.commitLinkBase("https://gitlab.com/g/sub/p/-/tree/main"),
+                is("https://gitlab.com/g/sub/p/-/commit/"));
+        assertThat(CommitReport.commitLinkBase("https://gitlab.com/g/p/tree/main"), is("https://gitlab.com/g/p/-/commit/"));
         assertThat(CommitReport.commitLinkBase("https://bitbucket.org/o/r"), is(nullValue()));
         assertThat(CommitReport.commitLinkBase("scm:git:git@github.com:o/r.git"), is(nullValue()));
         assertThat(CommitReport.commitLinkBase(null), is(nullValue()));

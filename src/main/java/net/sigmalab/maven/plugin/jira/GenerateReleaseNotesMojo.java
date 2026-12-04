@@ -3,12 +3,13 @@ package net.sigmalab.maven.plugin.jira;
 import static java.text.MessageFormat.format;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.Collections;
 import java.util.List;
 
@@ -288,57 +289,52 @@ public class GenerateReleaseNotesMojo extends AbstractJiraMojo {
             throw new IOException("Could not create directory " + parent);
         }
         
-        try ( OutputStreamWriter writer = new OutputStreamWriter(new FileOutputStream(targetFile, false), "UTF8");
-                PrintWriter ps = new PrintWriter(writer) ) {
-
-            Generator generator = null;
-            try {
-                // If the format has been specified using a custom class (i.e. has dots from the package name) 
-                // then don't prepend our default package location onto the name of the class to be loaded.
-                String className = format.contains(".") ? format : "net.sigmalab.maven.plugin.jira.formats." + format;
-
-                Class<?> clazz = Class.forName(className);
-                Constructor<?> constructor;
-                try {
-                    constructor = clazz.getConstructor(Iterable.class, String.class, String.class, String.class);
-                } catch (NoSuchMethodException | LinkageError e) {
-                    // A format written for 0.13 or earlier takes the Atlassian Jira client, which is gone.
-                    String msg = "[" + format + "] has no constructor (Iterable<JiraIssue> issues, String jiraUrl, "
-                            + "String beforeText, String afterText). Since 0.14, release-note formats no longer get "
-                            + "the Atlassian Jira client: update the class's constructor to this signature and pass "
-                            + "the arguments to super (see Release notes > Your own format in the plugin's documentation).";
-                    getLog().error(msg);
-                    throw new IOException(msg, e);
-                }
-                generator = (Generator) constructor.newInstance(issues, this.getJiraURL(), beforeText, afterText);
-                
-                getLog().info("Using " + format + " format for release notes.");
-            }
-            catch ( ClassNotFoundException e ) {
-                String msg = "Could not find class [" + format + "] to generate the release note.";
-                getLog().error(msg);
-                throw new IOException(msg, e);
-            }
-            catch ( InstantiationException | IllegalAccessException | IllegalArgumentException
-                    | InvocationTargetException e ) {
-                String msg = "Could not instantiate an instance of [" + format + "].";
-                getLog().error(msg);
-                throw new IOException(msg, e);
-            }
-
-            // We must have a generator object by this point otherwise we can go
-            // no further, so double check and throw an exception if necessary.
-            if ( generator == null ) {
-                String msg = "No release note generator object created - exiting!";
-                getLog().error(msg);
-                throw new IOException(msg);
-            }
-
-            generator.setColumns(columns);
-            generator.setCommitReport(commitReport);
-            generator.setGroupBy(groupBy);
+        // The format is created and the notes are rendered before the file is opened, so a missing or failing
+        // format leaves an existing file as it was.
+        Generator generator = createGenerator(issues);
+        generator.setColumns(columns);
+        generator.setCommitReport(commitReport);
+        generator.setGroupBy(groupBy);
+        StringWriter notes = new StringWriter();
+        try ( PrintWriter ps = new PrintWriter(notes) ) {
             generator.output(ps);
-            getLog().info("Release notes generated.");
+        } catch (RuntimeException e) {
+            throw new IOException("The format [" + format + "] failed to write the release notes: " + e, e);
+        }
+
+        Files.writeString(targetFile.toPath(), notes.toString(), StandardCharsets.UTF_8);
+        getLog().info("Release notes generated.");
+    }
+
+    /** Creates the built-in or custom {@link Generator} named by {@link #format}. */
+    private Generator createGenerator(Iterable<JiraIssue> issues) throws IOException {
+        // A custom class is named in full (it has dots); a bare name is one of the built-in formats.
+        String className = format.contains(".") ? format : "net.sigmalab.maven.plugin.jira.formats." + format;
+        try {
+            Class<?> clazz = Class.forName(className);
+            if ( !Generator.class.isAssignableFrom(clazz) ) {
+                throw new IOException("[" + format + "] is not a release-note format: it must extend "
+                        + Generator.class.getName() + ".");
+            }
+            Constructor<?> constructor;
+            try {
+                constructor = clazz.getConstructor(Iterable.class, String.class, String.class, String.class);
+            } catch (NoSuchMethodException | LinkageError e) {
+                // A format written for 0.13 or earlier takes the Atlassian Jira client, which is gone.
+                throw new IOException("[" + format + "] has no constructor (Iterable<JiraIssue> issues, String jiraUrl, "
+                        + "String beforeText, String afterText). Since 0.14, release-note formats no longer get "
+                        + "the Atlassian Jira client: update the class's constructor to this signature and pass "
+                        + "the arguments to super (see Release notes > Your own format in the plugin's documentation).",
+                        e);
+            }
+            Generator generator = (Generator) constructor.newInstance(issues, this.getJiraURL(), beforeText, afterText);
+            getLog().info("Using " + format + " format for release notes.");
+            return generator;
+        } catch (ClassNotFoundException e) {
+            throw new IOException("Could not find class [" + format + "] to generate the release note.", e);
+        } catch (InstantiationException | IllegalAccessException | IllegalArgumentException
+                | InvocationTargetException e) {
+            throw new IOException("Could not instantiate an instance of [" + format + "].", e);
         }
     }
 

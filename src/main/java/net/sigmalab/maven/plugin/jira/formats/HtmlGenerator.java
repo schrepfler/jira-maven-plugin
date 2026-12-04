@@ -16,7 +16,8 @@ public class HtmlGenerator extends Generator {
 
     @Override
     public String addHeader() {
-        return "<html><body>";
+        // The file is written as UTF-8; without the declaration a browser opening it from disk may guess otherwise.
+        return "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"></head><body>";
     }
     
     @Override

@@ -40,7 +40,8 @@ Test layers, all under `src/test/java/net/sigmalab/maven/plugin/jira/`:
 | `src/it` | maven-invoker-plugin: loads the goals in real Maven builds | Catches Maven/Guice wiring failures unit tests can't (0.10.0 shipped with every goal broken) |
 
 Built-in release-note formats have expected-output files in `src/test/resources/expectedReleaseNotes.*`; their
-output must not change by accident.
+output must not change by accident. Release notes are rendered in memory and written only when complete, so a
+failing format never truncates an existing file.
 
 ## Architecture
 
@@ -68,6 +69,11 @@ net.sigmalab.maven.plugin.jira
   `POST rest/api/latest/version`, `PUT` the version's `self` URL, `PUT rest/api/latest/issue/{key}`,
   `rest/api/latest/search` and `rest/api/latest/search/jql`. `JiraJson` parses **leniently**: a missing or null field
   becomes null or empty, never an error, because Jira versions differ. Keep it that way.
+- **Requests go to `jiraURL` only.** Jira's `self` links come from its base-URL setting, which may name another
+  host behind a reverse proxy; never send the Authorization header to a URL taken from a response.
+- **Proxy:** the active `settings.xml` proxy for the Jira URL (`AbstractJiraMojo.settingsProxy`), else the JVM's.
+- **Idempotent goals:** a version that exists is not created again, and a released version is not released again
+  (its date and issues stay as they are). Builds get re-run; keep it that way.
 - **Authentication:** username + password → Basic; username + token → Basic (Jira Cloud API token); token alone →
   Bearer (Data Center PAT). Password and token together is an error.
 - **Cloud vs Server search:** `jiraDeployment` = `auto` (default), `cloud` or `server`. `auto` treats

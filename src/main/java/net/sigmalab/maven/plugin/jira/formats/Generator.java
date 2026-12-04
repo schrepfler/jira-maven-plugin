@@ -3,6 +3,7 @@ package net.sigmalab.maven.plugin.jira.formats;
 import net.sigmalab.maven.plugin.jira.JiraUrl;
 
 import java.io.PrintWriter;
+import java.io.StringWriter;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -54,7 +55,25 @@ public abstract class Generator {
     public abstract String addAfterText();
     public abstract String addFooter();
     
+    /**
+     * Writes the release notes, with the platform's line separator throughout (the pieces a format returns may use
+     * {@code \n}).
+     */
     public void output(PrintWriter ps) {
+        StringWriter buffer = new StringWriter();
+        try ( PrintWriter out = new PrintWriter(buffer) ) {
+            write(out);
+        }
+        ps.print(withLineSeparator(buffer.toString(), System.lineSeparator()));
+        ps.flush();
+    }
+
+    /** Replaces every line break ({@code \r\n} or {@code \n}) with the separator. */
+    static String withLineSeparator(String text, String separator) {
+        return text.replaceAll("\\r\\n|\\n", Matcher.quoteReplacement(separator));
+    }
+
+    private void write(PrintWriter ps) {
         ps.print(this.addHeader());
         
         // Only print the beforeText if it's been specified (blank counts as not specified).

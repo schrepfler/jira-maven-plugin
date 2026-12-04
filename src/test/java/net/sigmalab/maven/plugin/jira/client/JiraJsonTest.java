@@ -34,6 +34,14 @@ class JiraJsonTest {
     }
 
     @Test
+    void fieldsKeepJirasOrder() {
+        JiraIssue issue = JiraJson.issue(JiraJson.parse("{\"key\":\"KEY-1\",\"fields\":{\"zeta\":1,\"alpha\":2,"
+                + "\"customfield_3\":3,\"beta\":4,\"customfield_1\":5,\"mid\":6}}"), Map.of());
+
+        assertThat(String.join(",", issue.fields().keySet()), is("zeta,alpha,customfield_3,beta,customfield_1,mid"));
+    }
+
+    @Test
     void customFieldWithoutNamesKeepsItsId() {
         JiraIssue issue = JiraJson.issue(JiraJson.parse(
                 "{\"key\":\"KEY-1\",\"fields\":{\"customfield_1\":\"x\"}}"), Map.of());

@@ -26,6 +26,18 @@ public class JiraUrlTest {
     public void browseLinks() {
         check("https://jira.example.com/browse/KEY", "https://jira.example.com", "KEY");
         check("https://example.com/jira/browse/KEY/", "https://example.com/jira", "KEY");
+        check("https://jira.example.com/browse/KEY?filter=1", "https://jira.example.com", "KEY");
+    }
+
+    @Test
+    public void issueLinkGivesItsProject() {
+        check("https://jira.example.com/browse/KEY-123", "https://jira.example.com", "KEY");
+        check("https://example.com/jira/browse/KEY-123?focusedCommentId=5#c", "https://example.com/jira", "KEY");
+    }
+
+    @Test
+    public void contextPathThatLooksLikeAProjectPage() {
+        check("https://example.com/projects/jira/browse/KEY", "https://example.com/projects/jira", "KEY");
     }
 
     @Test

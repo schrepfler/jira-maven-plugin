@@ -2,6 +2,8 @@ package net.sigmalab.maven.plugin.jira.client;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,7 +23,8 @@ public record JiraIssue(String key, String summary, String type, String status, 
         components = components != null ? List.copyOf(components) : List.of();
         labels = labels != null ? List.copyOf(labels) : List.of();
         fixVersions = fixVersions != null ? List.copyOf(fixVersions) : List.of();
-        fields = fields != null ? Map.copyOf(fields) : Map.of();
+        // Not Map.copyOf: that would lose the order Jira sent the fields in.
+        fields = fields != null ? Collections.unmodifiableMap(new LinkedHashMap<>(fields)) : Map.of();
     }
 
     /** An issue with only a key and summary, such as for tests and custom formats. */
