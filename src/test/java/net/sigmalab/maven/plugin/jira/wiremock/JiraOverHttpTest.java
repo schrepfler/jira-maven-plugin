@@ -3,6 +3,7 @@ package net.sigmalab.maven.plugin.jira.wiremock;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalToJson;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
@@ -203,6 +204,108 @@ class JiraOverHttpTest {
 
         assertThrows(MojoFailureException.class, mojo::execute);
         jira.verify(0, putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
+    }
+
+    // --- release-jira-version: Jira Cloud approvals --------------------------------------------------
+
+    private void cloudReleaseState(boolean canRelease) {
+        jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY"))
+                .willReturn(okJson(project(version(1, "1.0", true), version(2, "1.1", false)))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", true))));
+        jira.stubFor(get(urlPathEqualTo("/_edge/tenant_info")).willReturn(okJson("{\"cloudId\":\"c-1\"}")));
+        jira.stubFor(post(urlPathEqualTo("/gateway/api/graphql")).withRequestBody(containing("tenantContexts"))
+                .willReturn(okJson("{\"data\":{\"tenantContexts\":[{\"activationIdByProduct\":{\"active\":\"a-1\"}}]}}")));
+        jira.stubFor(post(urlPathEqualTo("/gateway/api/graphql")).withRequestBody(containing("versionById"))
+                .willReturn(okJson("{\"data\":{\"jira\":{\"versionById\":{\"releaseApprovalState\":{"
+                        + "\"approvalsRequired\":true,\"hasApproval\":" + canRelease + ",\"canRelease\":" + canRelease
+                        + ",\"blockedReason\":" + ( canRelease ? "null" : "\"Waiting for 2 approvals\"" ) + "},"
+                        + "\"stageInfo\":{\"stages\":[],\"currentStage\":\"Planned\"}}}}}")));
+    }
+
+    private ReleaseVersionMojo releaseOnCloud() {
+        ReleaseVersionMojo mojo = connect(new ReleaseVersionMojo());
+        mojo.setJiraURL(base);
+        mojo.setJiraDeployment("cloud");
+        mojo.setUnresolvedIssues("ignore");
+        mojo.setReleaseVersion("1.1-SNAPSHOT");
+        return mojo;
+    }
+
+    @Test
+    void anApprovedVersionIsReleased() throws Exception {
+        cloudReleaseState(true);
+
+        releaseOnCloud().execute();
+
+        jira.verify(postRequestedFor(urlPathEqualTo("/gateway/api/graphql")).withRequestBody(containing("versionById")));
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
+    }
+
+    @Test
+    void aVersionWaitingForApprovalStaysUnreleasedByDefault() throws Exception {
+        cloudReleaseState(false);
+
+        releaseOnCloud().execute();
+
+        jira.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void aVersionWaitingForApprovalCanFailTheBuild() {
+        cloudReleaseState(false);
+        ReleaseVersionMojo mojo = releaseOnCloud();
+        mojo.setPendingApprovals("fail");
+
+        MojoFailureException e = assertThrows(MojoFailureException.class, mojo::execute);
+
+        assertThat(e.getMessage(), containsString("Waiting for 2 approvals"));
+        jira.verify(0, putRequestedFor(anyUrl()));
+    }
+
+    @Test
+    void ignoringApprovalsDoesNotAskJira() throws Exception {
+        cloudReleaseState(false);
+        ReleaseVersionMojo mojo = releaseOnCloud();
+        mojo.setPendingApprovals("ignore");
+
+        mojo.execute();
+
+        jira.verify(0, getRequestedFor(urlPathEqualTo("/_edge/tenant_info")));
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
+    }
+
+    @Test
+    void jiraServerIsNotAskedAboutApprovals() throws Exception {
+        cloudReleaseState(false);
+        ReleaseVersionMojo mojo = releaseOnCloud();
+        mojo.setJiraDeployment("server");
+
+        mojo.execute();
+
+        jira.verify(0, getRequestedFor(urlPathEqualTo("/_edge/tenant_info")));
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
+    }
+
+    @Test
+    void whenJiraCloudCannotBeAskedTheVersionIsReleased() throws Exception {
+        cloudReleaseState(false);
+        jira.stubFor(post(urlPathEqualTo("/gateway/api/graphql")).atPriority(1)
+                .willReturn(aResponse().withStatus(403).withBody("{\"errorMessages\":[\"Forbidden\"]}")));
+
+        releaseOnCloud().execute();
+
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
+    }
+
+    @Test
+    void anUnknownPendingApprovalsValueFailsBeforeJiraIsContacted() {
+        ReleaseVersionMojo mojo = releaseOnCloud();
+        mojo.setPendingApprovals("later");
+
+        MojoFailureException e = assertThrows(MojoFailureException.class, mojo::execute);
+
+        assertThat(e.getMessage(), containsString("wait, fail or ignore"));
+        jira.verify(0, getRequestedFor(anyUrl()));
     }
 
     // --- generate-release-notes ----------------------------------------------------------------------

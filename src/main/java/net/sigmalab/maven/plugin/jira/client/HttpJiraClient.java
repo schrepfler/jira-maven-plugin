@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import tools.jackson.core.JacksonException;
@@ -43,6 +44,10 @@ public final class HttpJiraClient implements JiraClient {
     private final String authorization;
     private final Duration requestTimeout;
     private final HttpClient http;
+
+    /** The site's ids for Jira Cloud's GraphQL API, looked up once. */
+    private String cloudId;
+    private String activationId;
 
     /**
      * @param root the Jira site root, such as {@code https://jira.example.com/jira}
@@ -136,6 +141,73 @@ public final class HttpJiraClient implements JiraClient {
         ObjectNode body = JiraJson.MAPPER.createObjectNode();
         body.put("description", description);
         return JiraJson.version(send("PUT", versionUri(version), body));
+    }
+
+    /**
+     * Asks Jira Cloud's GraphQL API, on the same site, whether the version can be released. The site's cloud id and
+     * Jira activation id make up the version's ARI (Atlassian resource identifier). Only fields that need no
+     * experimental opt-in header are required; the release stages are read when Jira allows it.
+     */
+    @Override
+    public Optional<ReleaseReadiness> releaseReadiness(JiraVersion version) {
+        if ( version.id() == null ) {
+            return Optional.empty();
+        }
+        if ( cloudId == null ) {
+            String id = send("GET", root.resolve("_edge/tenant_info"), null).path("cloudId").asString("");
+            if ( id.isEmpty() ) {
+                throw new JiraException("Jira did not report a cloud id: it is not Jira Cloud.", null);
+            }
+            ObjectNode variables = JiraJson.MAPPER.createObjectNode().put("cloudId", id);
+            JsonNode tenant = graphQl("query JiraMavenPluginTenant($cloudId: ID!) { tenantContexts(cloudIds: [$cloudId]) "
+                    + "{ activationIdByProduct(product: \"jira\") { active } } }", variables);
+            String activation = tenant.path("tenantContexts").path(0).path("activationIdByProduct").path("active")
+                    .asString("");
+            if ( activation.isEmpty() ) {
+                throw new JiraException("Jira Cloud did not report the site's Jira activation id.", null);
+            }
+            cloudId = id;
+            activationId = activation;
+        }
+        ObjectNode variables = JiraJson.MAPPER.createObjectNode()
+                .put("id", "ari:cloud:jira:" + cloudId + ":version/activation/" + activationId + "/" + version.id());
+        String approval = "releaseApprovalState { approvalsRequired hasApproval canRelease blockedReason }";
+        JsonNode found;
+        try {
+            found = graphQl("query JiraMavenPluginReleaseReadiness($id: ID!) { jira { versionById(id: $id) { " + approval
+                    + " stageInfo @optIn(to: \"JiraVersionStageInfoByIds\") { stages currentStage } } } }", variables);
+        } catch (JiraException e) {
+            // The release stages are an experimental field; ask again without them.
+            found = graphQl("query JiraMavenPluginReleaseReadiness($id: ID!) { jira { versionById(id: $id) { " + approval
+                    + " } } }", variables);
+        }
+        JsonNode state = found.path("jira").path("versionById").path("releaseApprovalState");
+        if ( !state.isObject() ) {
+            throw new JiraException("Jira Cloud did not report whether version " + version.name()
+                    + " can be released.", null);
+        }
+        JsonNode stageInfo = found.path("jira").path("versionById").path("stageInfo");
+        List<String> stages = new java.util.ArrayList<>();
+        stageInfo.path("stages").forEach(stage -> stages.add(stage.asString("")));
+        String currentStage = stageInfo.path("currentStage").isString() ? stageInfo.path("currentStage").stringValue() : null;
+        String reason = state.path("blockedReason").isString() ? state.path("blockedReason").stringValue() : null;
+        return Optional.of(new ReleaseReadiness(state.path("approvalsRequired").asBoolean(false),
+                state.path("hasApproval").asBoolean(false), state.path("canRelease").asBoolean(true), reason, stages,
+                currentStage));
+    }
+
+    /** A GraphQL query to Jira Cloud's gateway on this site; GraphQL errors become a {@link JiraException}. */
+    private JsonNode graphQl(String query, ObjectNode variables) {
+        ObjectNode body = JiraJson.MAPPER.createObjectNode().put("query", query);
+        body.set("variables", variables);
+        JsonNode answer = send("POST", root.resolve("gateway/api/graphql"), body);
+        JsonNode errors = answer.path("errors");
+        if ( errors.isArray() && !errors.isEmpty() ) {
+            List<String> messages = new java.util.ArrayList<>();
+            errors.forEach(error -> messages.add(error.path("message").asString("")));
+            throw new JiraException("Jira Cloud's GraphQL API answered: " + String.join("; ", messages), null);
+        }
+        return answer.path("data");
     }
 
     /**

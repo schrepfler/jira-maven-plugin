@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import org.apache.maven.plugin.MojoFailureException;
@@ -16,6 +17,7 @@ import net.sigmalab.maven.plugin.jira.client.JiraClient;
 import net.sigmalab.maven.plugin.jira.client.JiraException;
 import net.sigmalab.maven.plugin.jira.client.JiraIssue;
 import net.sigmalab.maven.plugin.jira.client.JiraVersion;
+import net.sigmalab.maven.plugin.jira.client.ReleaseReadiness;
 
 /**
  * Goal that releases a version in a JIRA project. NOTE: API access must be
@@ -68,6 +70,27 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
     }
 
     /**
+     * What to do when Jira Cloud holds the release back, for example because the version needs approvals that are
+     * not given yet. Releasing in Jira means different things to different teams: for some it is the build and tag,
+     * for others the deployment, with sign-off. When Jira says the version cannot be released yet, its owners have
+     * decided that, so the plugin does not release it over their heads:
+     * <ul>
+     * <li>{@code wait} (default): leave the version unreleased, with a warning, and let the build go on (it may have
+     * deployed artifacts already). Release it in Jira once it is approved;</li>
+     * <li>{@code fail}: fail the build and leave the version unreleased;</li>
+     * <li>{@code ignore}: do not ask Jira, and release as before.</li>
+     * </ul>
+     * Jira Cloud only; on Jira Server and Data Center there is nothing to ask. If Jira Cloud cannot be asked, the
+     * build warns and releases as before.
+     */
+    @Parameter(property = "jira.release.pendingApprovals", defaultValue = "wait")
+    private String pendingApprovals = "wait";
+
+    private enum ApprovalMode {
+        WAIT, FAIL, IGNORE
+    }
+
+    /**
      * Validates the specific parameters for this mojo
      * 
      * @throws MojoFailureException if validation fails
@@ -78,6 +101,65 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
             throw new MojoFailureException("Release version is required when autoDiscoverLatestRelease is false. Please set releaseVersion parameter.");
         }
         unresolvedMode();
+        approvalMode();
+    }
+
+    private ApprovalMode approvalMode() throws MojoFailureException {
+        String mode = pendingApprovals == null || pendingApprovals.trim().isEmpty() ? "wait" : pendingApprovals.trim();
+        try {
+            return ApprovalMode.valueOf(mode.toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new MojoFailureException("Unknown pendingApprovals '" + mode + "'. Use wait, fail or ignore.");
+        }
+    }
+
+    /**
+     * Asks Jira Cloud whether the version can be released now.
+     *
+     * @return false when the version must stay unreleased
+     */
+    private boolean readyInJira(JiraClient client, JiraVersion version) throws MojoFailureException {
+        ApprovalMode mode = approvalMode();
+        if ( mode == ApprovalMode.IGNORE || isJiraServerDeployment() ) {
+            return true;
+        }
+        Optional<ReleaseReadiness> answer;
+        try {
+            answer = client.releaseReadiness(version);
+        } catch (JiraException e) {
+            if ( isJiraCloud() ) {
+                getLog().warn("Could not ask Jira Cloud whether " + version.name() + " can be released ("
+                        + e.getMessage() + "); releasing it. Set pendingApprovals to ignore to skip this check.");
+            } else {
+                // A Jira URL not known to be Cloud: most likely Jira Server or Data Center, which has no approvals.
+                getLog().debug("No Jira Cloud release approvals for " + version.name() + ": " + e.getMessage());
+            }
+            return true;
+        }
+        if ( answer.isEmpty() ) {
+            return true;
+        }
+        ReleaseReadiness readiness = answer.get();
+        if ( !readiness.stages().isEmpty() ) {
+            getLog().info("Version " + version.name() + " is in release stage "
+                    + ( readiness.currentStage() != null ? "'" + readiness.currentStage() + "'" : "(unknown)" )
+                    + " of " + String.join(", ", readiness.stages()) + "; releasing moves it to Released.");
+        }
+        if ( readiness.canRelease() ) {
+            return true;
+        }
+        String why = "Jira holds back the release of " + version.name()
+                + ( readiness.blockedReason() != null && !readiness.blockedReason().isBlank()
+                        ? ": " + readiness.blockedReason()
+                        : readiness.approvalsRequired() && !readiness.hasApproval() ? ": it needs approval first"
+                                : "" );
+        if ( mode == ApprovalMode.FAIL ) {
+            throw new MojoFailureException(why + ". The version stays unreleased; release it in Jira once it is "
+                    + "approved, or set pendingApprovals to wait.");
+        }
+        getLog().warn(why + ". The version stays unreleased; release it in Jira once it is approved. Set "
+                + "pendingApprovals to fail to stop the build instead.");
+        return false;
     }
 
     private UnresolvedMode unresolvedMode() throws MojoFailureException {
@@ -109,6 +191,10 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
             }
             getLog().debug("Releasing Version " + thisReleaseVersion.name());
 
+            // Before anything changes: issues are not moved for a release that does not happen.
+            if ( !readyInJira(client, thisReleaseVersion) ) {
+                return;
+            }
             handleUnresolvedIssues(client, versions, thisReleaseVersion);
             markVersionAsReleased(client, thisReleaseVersion);
         } else {
@@ -308,6 +394,14 @@ public class ReleaseVersionMojo extends AbstractJiraMojo {
 
     public void setUnresolvedIssues(String unresolvedIssues) {
         this.unresolvedIssues = unresolvedIssues;
+    }
+
+    public String getPendingApprovals() {
+        return pendingApprovals;
+    }
+
+    public void setPendingApprovals(String pendingApprovals) {
+        this.pendingApprovals = pendingApprovals;
     }
 
     public String getMoveUnresolvedTo() {

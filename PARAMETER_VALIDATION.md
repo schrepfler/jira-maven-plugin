@@ -104,6 +104,8 @@ All goals can be skipped with `<skip>true</skip>` or `-Djira.skip=true`; no othe
 | Version existence | Checks if the specified version exists | "Version '[version]' not found in JIRA. Please check the version exists." |
 | Unreleased version | Checks if there's an unreleased version when auto-discovering | "No unreleased version found to release. Please create a version first." |
 | `unresolvedIssues` | `warn`, `fail`, `move` or `ignore` (case-insensitive), checked before Jira is contacted | "Unknown unresolvedIssues '...'. Use warn, fail, move or ignore." |
+| `pendingApprovals` | `wait` (default), `fail` or `ignore` (case-insensitive), checked before Jira is contacted | "Unknown pendingApprovals '...'. Use wait, fail or ignore." |
+| Jira Cloud holds the release back, `fail` | Jira Cloud says the version can be released | "Jira holds back the release of [version]: [reason]. The version stays unreleased; ..." |
 | Unresolved issues, `fail` | The version has no unresolved issues | "[version] has N unresolved issue(s): KEY-1, ... Resolve or move them, or set unresolvedIssues to warn or move." |
 | `moveUnresolvedTo`, `move` | Exists, is not released and is not the version being released; without it, an unreleased version follows | "Version '...' (moveUnresolvedTo) not found in Jira" / "Cannot move unresolved issues to '...': it is already released" / "there is no unreleased version after ..." |
 

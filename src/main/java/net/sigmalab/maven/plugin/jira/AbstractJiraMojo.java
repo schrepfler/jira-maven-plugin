@@ -347,6 +347,12 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         }
     }
 
+    /** True when jiraDeployment says Jira Server / Data Center explicitly, so Cloud-only features are not tried. */
+    protected boolean isJiraServerDeployment() {
+        String deployment = deployment();
+        return "server".equals(deployment) || "datacenter".equals(deployment);
+    }
+
     private String deployment() {
         return isBlank(jiraDeployment) ? "auto" : jiraDeployment.trim().toLowerCase(Locale.ROOT);
     }

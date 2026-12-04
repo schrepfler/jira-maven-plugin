@@ -305,4 +305,109 @@ class HttpJiraClientTest {
 
         assertThat(proxied.versions("KEY").get(0).name(), is("1.0"));
     }
+
+    // --- Jira Cloud release readiness (GraphQL) ---------------------------------------------------
+
+    private static final String CLOUD_ID = "11111111-2222-3333-4444-555555555555";
+    private static final String ACTIVATION_ID = "66666666-7777-8888-9999-000000000000";
+
+    private void cloudSite() {
+        jira.stubFor(get(urlPathEqualTo("/jira/_edge/tenant_info"))
+                .willReturn(okJson("{\"cloudId\":\"" + CLOUD_ID + "\"}")));
+        jira.stubFor(post(urlPathEqualTo("/jira/gateway/api/graphql"))
+                .withRequestBody(containing("tenantContexts"))
+                .willReturn(okJson("{\"data\":{\"tenantContexts\":[{\"activationIdByProduct\":{\"active\":\""
+                        + ACTIVATION_ID + "\"}}]}}")));
+    }
+
+    private static String readiness(String approvalState, String stageInfo) {
+        return "{\"data\":{\"jira\":{\"versionById\":{\"releaseApprovalState\":" + approvalState
+                + ( stageInfo != null ? ",\"stageInfo\":" + stageInfo : "" ) + "}}}}";
+    }
+
+    private static JiraVersion unreleased(long id) {
+        return new JiraVersion(id, "1.1", null, false, false, null, null);
+    }
+
+    @Test
+    void releaseReadinessAsksTheGraphQlGatewayOnTheSameSite() {
+        cloudSite();
+        jira.stubFor(post(urlPathEqualTo("/jira/gateway/api/graphql")).withRequestBody(containing("versionById"))
+                .willReturn(okJson(readiness("{\"approvalsRequired\":true,\"hasApproval\":false,\"canRelease\":false,"
+                        + "\"blockedReason\":\"Waiting for approval\"}",
+                        "{\"stages\":[\"QA\",\"Staging\"],\"currentStage\":\"QA\"}"))));
+
+        ReleaseReadiness readiness = client.releaseReadiness(unreleased(11534)).orElseThrow();
+
+        assertThat(readiness.canRelease(), is(false));
+        assertThat(readiness.approvalsRequired(), is(true));
+        assertThat(readiness.hasApproval(), is(false));
+        assertThat(readiness.blockedReason(), is("Waiting for approval"));
+        assertThat(readiness.stages(), contains("QA", "Staging"));
+        assertThat(readiness.currentStage(), is("QA"));
+        jira.verify(postRequestedFor(urlPathEqualTo("/jira/gateway/api/graphql"))
+                .withHeader("Authorization", equalTo(HttpJiraClient.basic("user", "pässword")))
+                .withRequestBody(com.github.tomakehurst.wiremock.client.WireMock.matchingJsonPath("$.variables.id",
+                        equalTo("ari:cloud:jira:" + CLOUD_ID + ":version/activation/" + ACTIVATION_ID + "/11534"))));
+    }
+
+    @Test
+    void releaseReadinessLooksUpTheSiteOnce() {
+        cloudSite();
+        jira.stubFor(post(urlPathEqualTo("/jira/gateway/api/graphql")).withRequestBody(containing("versionById"))
+                .willReturn(okJson(readiness("{\"approvalsRequired\":false,\"hasApproval\":false,\"canRelease\":true,"
+                        + "\"blockedReason\":null}", "{\"stages\":[],\"currentStage\":\"Planned\"}"))));
+
+        client.releaseReadiness(unreleased(1));
+        ReleaseReadiness readiness = client.releaseReadiness(unreleased(2)).orElseThrow();
+
+        assertThat(readiness.canRelease(), is(true));
+        assertThat(readiness.stages(), empty());
+        jira.verify(1, getRequestedFor(urlPathEqualTo("/jira/_edge/tenant_info")));
+        jira.verify(1, postRequestedFor(urlPathEqualTo("/jira/gateway/api/graphql")).withRequestBody(containing("tenantContexts")));
+    }
+
+    @Test
+    void releaseReadinessWithoutTheExperimentalStages() {
+        cloudSite();
+        jira.stubFor(post(urlPathEqualTo("/jira/gateway/api/graphql")).withRequestBody(containing("stageInfo"))
+                .willReturn(okJson("{\"data\":null,\"errors\":[{\"message\":\"A field 'JiraVersion.stageInfo' in your "
+                        + "query is marked as EXPERIMENTAL\"}]}")));
+        jira.stubFor(post(urlPathEqualTo("/jira/gateway/api/graphql")).atPriority(10)
+                .withRequestBody(containing("versionById"))
+                .willReturn(okJson(readiness("{\"approvalsRequired\":true,\"hasApproval\":true,\"canRelease\":true}", null))));
+
+        ReleaseReadiness readiness = client.releaseReadiness(unreleased(3)).orElseThrow();
+
+        assertThat(readiness.canRelease(), is(true));
+        assertThat(readiness.stages(), empty());
+        assertThat(readiness.currentStage(), is(nullValue()));
+    }
+
+    @Test
+    void releaseReadinessOnJiraServerFails() {
+        // Jira Server / Data Center has no tenant_info: the caller treats the failure as "nothing to check".
+        jira.stubFor(get(urlPathEqualTo("/jira/_edge/tenant_info")).willReturn(aResponse().withStatus(404)));
+
+        assertThrows(JiraException.class, () -> client.releaseReadiness(unreleased(4)));
+        jira.verify(0, postRequestedFor(urlPathEqualTo("/jira/gateway/api/graphql")));
+    }
+
+    @Test
+    void releaseReadinessReportsGraphQlErrors() {
+        cloudSite();
+        jira.stubFor(post(urlPathEqualTo("/jira/gateway/api/graphql")).withRequestBody(containing("versionById"))
+                .willReturn(okJson("{\"data\":{\"jira\":{\"versionById\":null}},\"errors\":[{\"message\":\"INVALID_ARI\"}]}")));
+
+        JiraException e = assertThrows(JiraException.class, () -> client.releaseReadiness(unreleased(5)));
+
+        assertThat(e.getMessage(), containsString("INVALID_ARI"));
+    }
+
+    @Test
+    void releaseReadinessOfAVersionWithoutIdIsUnknown() {
+        assertThat(client.releaseReadiness(new JiraVersion(null, "1.1", null, false, false, null, null)).isPresent(),
+                is(false));
+        jira.verify(0, getRequestedFor(urlPathEqualTo("/jira/_edge/tenant_info")));
+    }
 }

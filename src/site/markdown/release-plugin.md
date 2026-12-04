@@ -60,6 +60,38 @@ and `<updateVersionDescription>false</updateVersionDescription>`.
 </plugin>
 ```
 
+## What "released" means
+
+Releasing a version in Jira means different things to different teams:
+
+- **The build is the release.** The version is released when the artifact is tagged and deployed. Bind
+  `release-jira-version` to `deploy`, as above.
+- **The deployment is the release.** The version is released when it reaches production, maybe after QA, staging
+  and sign-off. Leave `release-jira-version` out of the Maven build, and run it from the deployment pipeline instead:
+  `mvn jira:release-jira-version -DreleaseVersion=1.2.0`. Creating the next version and writing the release notes can
+  still happen in the build.
+
+### Approvals (Jira Cloud)
+
+Jira Cloud releases can require approvals before they move to Released. Since 0.15.0, `release-jira-version` asks Jira
+Cloud first, and when Jira holds the release back it does not release over the approvers' heads.
+`pendingApprovals` (`-Djira.release.pendingApprovals`) says what happens then:
+
+| Value | What happens |
+|-------|--------------|
+| `wait` (default) | The version stays unreleased, with a warning naming Jira's reason; the build goes on. Release it in Jira once it is approved |
+| `fail` | The build fails and the version stays unreleased |
+| `ignore` | Jira is not asked, and the version is released as before |
+
+`wait` is the default because the goal usually runs at `deploy`, after the artifacts are deployed: failing there
+would leave a Maven release half done over something only the approvers can change.
+
+The check reads Jira Cloud's GraphQL API on the same site (`/gateway/api/graphql`) with the same credentials; it
+changes nothing. When the version has custom release stages, the build log shows the stage it is in. On Jira Server
+and Data Center, which have no approvals, nothing is asked when `jiraDeployment` is `server`; with `auto` on another
+host, the check finds no Jira Cloud and is skipped quietly. If Jira Cloud cannot be asked, the build warns and
+releases as before.
+
 ## Unresolved issues
 
 A version can still have unresolved issues when it is released. Jira's release dialog asks what to do with them;

@@ -2,6 +2,7 @@ package net.sigmalab.maven.plugin.jira.client;
 
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Optional;
 
 /**
  * The Jira REST calls the plugin makes. Every call throws {@link JiraException} when Jira answers with an error or
@@ -29,6 +30,16 @@ public interface JiraClient extends AutoCloseable {
 
     /** Jira Cloud search ({@code /search/jql}), paged with nextPageToken (null for the first page). */
     SearchPage searchCloud(String jql, String nextPageToken, int maxResults);
+
+    /**
+     * Whether Jira Cloud lets the version be released now (approvals, custom release stages). Empty when the Jira
+     * has no such thing, such as Jira Server and Data Center.
+     *
+     * @throws JiraException when Jira Cloud could not be asked
+     */
+    default Optional<ReleaseReadiness> releaseReadiness(JiraVersion version) {
+        return Optional.empty();
+    }
 
     @Override
     default void close() {

@@ -70,6 +70,11 @@ net.sigmalab.maven.plugin.jira
   `updateVersionDescription`: Jira leaves fields missing from a PUT as they are), `PUT rest/api/latest/issue/{key}`,
   `rest/api/latest/search` and `rest/api/latest/search/jql`. `JiraJson` parses **leniently**: a missing or null field
   becomes null or empty, never an error, because Jira versions differ. Keep it that way.
+- **Jira Cloud GraphQL (read-only):** `release-jira-version` asks whether a version may be released
+  (`releaseApprovalState`): `GET _edge/tenant_info` (cloud id), then `POST gateway/api/graphql` for
+  `tenantContexts { activationIdByProduct(product: "jira") }` and `jira.versionById(id: <version ARI>)`. Use only
+  fields that need no `X-ExperimentalApi` header; experimental ones (`stageInfo`) are optional, with a retry
+  without them. Failures warn and the release goes on as before.
 - **Requests go to `jiraURL` only.** Jira's `self` links come from its base-URL setting, which may name another
   host behind a reverse proxy; never send the Authorization header to a URL taken from a response.
 - **Proxy:** the active `settings.xml` proxy for the Jira URL (`AbstractJiraMojo.settingsProxy`), else the JVM's.
