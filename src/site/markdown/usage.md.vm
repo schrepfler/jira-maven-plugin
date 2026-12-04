@@ -51,6 +51,9 @@ $h2 Pointing at Jira
 </issueManagement>
 ```
 
+When `<system>` names another tracker (such as GitHub), the plugin warns that the URL may not be Jira's; set
+`<jiraURL>` in the plugin configuration instead. With neither, the build fails and says where to set it.
+
 It can be the site root, or a link to the project, from which the project key is taken when `jiraProjectKey` is not set:
 
 | Link | Example |

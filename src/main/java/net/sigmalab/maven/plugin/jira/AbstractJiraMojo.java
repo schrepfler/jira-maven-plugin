@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
 
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
@@ -196,6 +198,21 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         return child != null ? child.getValue() : null;
     }
 
+    /**
+     * A warning when {@code jiraURL} is the POM's {@code <issueManagement><url>} and its {@code <system>} names a
+     * tracker other than Jira (#5).
+     */
+    static Optional<String> issueManagementWarning(String jiraURL, String system, String issueManagementUrl) {
+        if ( isBlank(jiraURL) || isBlank(issueManagementUrl) || isBlank(system)
+                || !jiraURL.trim().equals(issueManagementUrl.trim())
+                || system.toLowerCase(Locale.ROOT).contains("jira") ) {
+            return Optional.empty();
+        }
+        return Optional.of("jiraURL is taken from the POM's <issueManagement>, but <issueManagement> names "
+                + system.trim() + ", not Jira: " + jiraURL.trim() + ". If the build fails to reach Jira, set "
+                + "<jiraURL> in the plugin configuration.");
+    }
+
     private static boolean isBlank(String value) {
         return value == null || value.trim().isEmpty();
     }
@@ -243,6 +260,10 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         }
 
         loadUserInfoFromSettings();
+        if ( project != null && project.getIssueManagement() != null ) {
+            issueManagementWarning(jiraURL, project.getIssueManagement().getSystem(),
+                    project.getIssueManagement().getUrl()).ifPresent(log::warn);
+        }
         log.debug("JIRA URL    == [" + jiraURL + "]");
         log.debug("JIRA user   == [" + jiraUsername + "]");
         log.debug("PAT         == [" + (jiraPersonalAccessToken != null ? "********" : "null") + "]");
@@ -299,7 +320,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
      * @throws IllegalArgumentException for an unknown jiraDeployment value
      */
     public boolean isJiraCloud() {
-        String deployment = isBlank(jiraDeployment) ? "auto" : jiraDeployment.trim().toLowerCase(java.util.Locale.ROOT);
+        String deployment = isBlank(jiraDeployment) ? "auto" : jiraDeployment.trim().toLowerCase(Locale.ROOT);
         switch ( deployment ) {
             case "cloud":
                 return true;
@@ -311,7 +332,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
                 if ( host == null ) {
                     return false;
                 }
-                host = host.toLowerCase(java.util.Locale.ROOT);
+                host = host.toLowerCase(Locale.ROOT);
                 return host.endsWith(".atlassian.net") || host.endsWith(".jira.com");
             default:
                 throw new IllegalArgumentException("Unknown jiraDeployment '" + jiraDeployment
@@ -434,7 +455,6 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     public void setJiraRestClient(JiraRestClient jiraRestClient) {
         this.jiraRestClient = jiraRestClient;
     }
-}
 
     /**
      * Runs a JQL search with the API of this Jira deployment, page by page, up to {@code maxIssues}.
@@ -454,3 +474,4 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
             throw e;
         }
     }
+}

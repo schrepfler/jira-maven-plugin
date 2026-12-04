@@ -13,7 +13,7 @@ public final class JiraConnectionConfig {
     private final JiraCredentials credentials;
 
     private JiraConnectionConfig(URI jiraURL, String projectKey, JiraCredentials credentials) {
-        this.jiraURL = Objects.requireNonNull(jiraURL, "JIRA URL is required");
+        this.jiraURL = Objects.requireNonNull(jiraURL, "JIRA URL is required: set <jiraURL> in the plugin configuration, or <issueManagement><url> in the POM");
         this.projectKey = Objects.requireNonNull(projectKey, "JIRA Project Key is required");
         this.credentials = Objects.requireNonNull(credentials, "JIRA Credentials are required");
         validate();
@@ -22,9 +22,9 @@ public final class JiraConnectionConfig {
     public static JiraConnectionConfig of(String jiraURL, String projectKey, JiraCredentials credentials) throws MojoExecutionException {
         try {
             // Validate URL is not null or empty
-            String trimmedURL = Objects.requireNonNull(jiraURL, "JIRA URL is required").trim();
+            String trimmedURL = Objects.requireNonNull(jiraURL, "JIRA URL is required: set <jiraURL> in the plugin configuration, or <issueManagement><url> in the POM").trim();
             if (trimmedURL.isEmpty()) {
-                throw new IllegalArgumentException("JIRA URL is required");
+                throw new IllegalArgumentException("JIRA URL is required: set <jiraURL> in the plugin configuration, or <issueManagement><url> in the POM");
             }
             URI uri = new URI(trimmedURL);
             String key = deriveProjectKey(uri, projectKey);

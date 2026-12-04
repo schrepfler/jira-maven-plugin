@@ -40,6 +40,8 @@ Issue links in release notes always point to `<site root>/browse/<issue key>`.
 
 An unknown value fails validation.
 
+A missing `jiraURL` fails with "JIRA URL is required: set <jiraURL> in the plugin configuration, or <issueManagement><url> in the POM". When `jiraURL` comes from `<issueManagement><url>` and `<issueManagement><system>` is set to something other than Jira, the build logs a warning and continues.
+
 ## Authentication
 
 The plugin picks the authentication scheme from the credentials it is given:
