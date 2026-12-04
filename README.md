@@ -70,7 +70,7 @@ release are in the [GitHub releases](https://github.com/schrepfler/jira-maven-pl
 
 ```shell
 ./mvnw verify          # unit, WireMock and invoker tests (Java 17+)
-./mvnw site            # documentation site, in target/site
+./mvnw verify site     # documentation site with test and coverage reports, in target/site
 ```
 
 Tests against a real Jira are opt-in (`-Pintegration-tests`); see

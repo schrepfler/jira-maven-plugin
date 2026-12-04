@@ -36,6 +36,7 @@
             <item name="Goals" href="plugin-info.html"/>
             <item name="History" href="history.html"/>
             <item name="Release history" href="https://github.com/schrepfler/jira-maven-plugin/releases"/>
+            <item name="SBOM (CycloneDX)" href="https://repo1.maven.org/maven2/net/sigmalab/maven/plugins/jira-maven-plugin/${project.version}/jira-maven-plugin-${project.version}-cyclonedx.json"/>
         </menu>
 
         <menu ref="reports"/>

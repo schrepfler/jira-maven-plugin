@@ -29,7 +29,6 @@
         <license.maven.plugin.version>2.10.0</license.maven.plugin.version>
         <versions.maven.plugin.version>2.25.3</versions.maven.plugin.version>
         <maven.version>3.9.16</maven.version>
-        <gitflow.maven.plugin.version>1.21.0</gitflow.maven.plugin.version>
         <maven.clean.plugin.version>3.5.0</maven.clean.plugin.version>
         <maven.deploy.plugin.version>3.2.0</maven.deploy.plugin.version>
         <maven.install.plugin.version>3.2.0</maven.install.plugin.version>
@@ -48,6 +47,7 @@
         <jackson.version>3.3.0</jackson.version>
         <maven.failsafe.plugin.version>3.6.1</maven.failsafe.plugin.version>
         <maven.invoker.plugin.version>3.10.1</maven.invoker.plugin.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
     </properties>
 
@@ -349,17 +349,6 @@
                 </plugin>
 
                 <plugin>
-                    <groupId>com.amashchenko.maven.plugin</groupId>
-                    <artifactId>gitflow-maven-plugin</artifactId>
-                    <version>${gitflow.maven.plugin.version}</version>
-                    <configuration>
-                        <gitFlowConfig>
-                            <versionTagPrefix>v</versionTagPrefix>
-                        </gitFlowConfig>
-                    </configuration>
-                </plugin>
-
-                <plugin>
                     <groupId>org.sonatype.central</groupId>
                     <artifactId>central-publishing-maven-plugin</artifactId>
                     <version>${central-publishing-maven-plugin.version}</version>
@@ -453,19 +442,30 @@
                 </configuration>
             </plugin>
 
+            <!-- Ships META-INF/THIRD-PARTY.txt in the jar: the licenses of the runtime dependencies (not the
+                 provided Maven API, not test libraries). -->
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>license-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>third-party</id>
+                        <goals>
+                            <goal>add-third-party</goal>
+                        </goals>
+                        <configuration>
+                            <includedScopes>compile,runtime</includedScopes>
+                            <outputDirectory>${project.build.directory}/generated-resources/license</outputDirectory>
+                            <thirdPartyFilename>META-INF/THIRD-PARTY.txt</thirdPartyFilename>
+                            <failOnMissing>true</failOnMissing>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
 
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>versions-maven-plugin</artifactId>
-            </plugin>
-
-            <plugin>
-                <groupId>com.amashchenko.maven.plugin</groupId>
-                <artifactId>gitflow-maven-plugin</artifactId>
             </plugin>
 
             <plugin>
@@ -545,11 +545,31 @@
                 <groupId>org.cyclonedx</groupId>
                 <artifactId>cyclonedx-maven-plugin</artifactId>
                 <version>${maven.cyclonedx.plugin.version}</version>
+                <configuration>
+                    <!-- 2.9.1 took the central-publishing setup for "not deployed" and skipped the SBOM, so no release
+                         up to 0.14.0 published one. Always attach it: it is published as -cyclonedx.json/.xml. -->
+                    <skipNotDeployed>false</skipNotDeployed>
+                </configuration>
                 <executions>
                     <execution>
                         <phase>package</phase>
                         <goals>
                             <goal>makeBom</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
+
+            <!-- Test coverage for the site's JaCoCo report: the agent is attached to the unit tests. -->
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <executions>
+                    <execution>
+                        <id>prepare-agent</id>
+                        <goals>
+                            <goal>prepare-agent</goal>
                         </goals>
                     </execution>
                 </executions>
@@ -597,6 +617,62 @@
                             <report>scm</report>
                             <report>issue-management</report>
                             <report>ci-management</report>
+                            <report>dependency-info</report>
+                            <report>dependencies</report>
+                        </reports>
+                    </reportSet>
+                </reportSets>
+            </plugin>
+
+            <!-- API docs for authors of custom release-note formats: only the public API, not the mojos (their
+                 parameters are on the goal pages). -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-javadoc-plugin</artifactId>
+                <version>${maven.javadoc.plugin.version}</version>
+                <configuration>
+                    <doctitle>Jira Maven Plugin ${project.version} API: custom release-note formats</doctitle>
+                    <windowtitle>Jira Maven Plugin ${project.version} API</windowtitle>
+                    <sourceFileIncludes>
+                        <include>net/sigmalab/maven/plugin/jira/formats/*.java</include>
+                        <include>net/sigmalab/maven/plugin/jira/client/JiraIssue.java</include>
+                        <include>net/sigmalab/maven/plugin/jira/client/JiraUser.java</include>
+                        <include>net/sigmalab/maven/plugin/jira/client/JiraVersion.java</include>
+                        <include>net/sigmalab/maven/plugin/jira/client/JiraField.java</include>
+                        <include>net/sigmalab/maven/plugin/jira/commits/ConventionalCommit.java</include>
+                    </sourceFileIncludes>
+                    <doclint>none</doclint>
+                </configuration>
+                <reportSets>
+                    <reportSet>
+                        <reports>
+                            <report>javadoc</report>
+                        </reports>
+                    </reportSet>
+                </reportSets>
+            </plugin>
+
+            <!-- Test results and coverage of the last build: run "verify site", not "site" alone. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-report-plugin</artifactId>
+                <version>${maven.surefire.plugin.version}</version>
+                <reportSets>
+                    <reportSet>
+                        <reports>
+                            <report>report-only</report>
+                        </reports>
+                    </reportSet>
+                </reportSets>
+            </plugin>
+            <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>${jacoco.version}</version>
+                <reportSets>
+                    <reportSet>
+                        <reports>
+                            <report>report</report>
                         </reports>
                     </reportSet>
                 </reportSets>

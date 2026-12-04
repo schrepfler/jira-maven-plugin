@@ -22,7 +22,7 @@ and talks to Jira Cloud, Jira Server 7.0+ and Jira Data Center over the REST API
 ./mvnw verify                      # compile, unit + WireMock tests, invoker ITs (src/it)
 ./mvnw test -Dtest=ReleaseNotesTest
 ./mvnw verify -Dinvoker.skip=true  # skip the invoker ITs
-./mvnw site                        # docs site → target/site
+./mvnw verify site                 # docs site → target/site (test results + coverage need the verify)
 ./mvnw verify -Pintegration-tests -Djira.url=… -Djira.username=… -Djira.pat=… -Djira.projectKey=…   # real Jira, opt-in
 ```
 
@@ -137,7 +137,14 @@ git commit -am "build: Prepare next development version X.Y.(Z+1)-SNAPSHOT" && g
 
 - **Credentials:** never print or commit Jira tokens, Central tokens or GPG keys. Repository secrets:
   `OSSRH_USERNAME`, `OSSRH_TOKEN`, `OSSRH_GPG_SECRET_KEY`, `OSSRH_GPG_SECRET_KEY_PASSWORD`.
-- **Site:** keep `maven-site-plugin` on 3.22.x; 4.0.0-M16 fails with Fluido 2.1 (Guice null injection).
+- **Site:** keep `maven-site-plugin` on 3.22.x; 4.0.0-M16 fails with Fluido 2.1 (Guice null injection). Reports:
+  goal reference (plugin-report), project info and dependencies, Javadoc of the public API only (list the files in
+  the javadoc report's `sourceFileIncludes` when that API grows), Surefire results and JaCoCo coverage. The last two
+  read the preceding `verify`, so `site` alone shows them empty.
+- **SBOM:** CycloneDX `makeBom` attaches `-cyclonedx.json`/`.xml` to every release (`skipNotDeployed=false`:
+  plugin 2.9.1 skipped it under central-publishing, so releases up to 0.14.0 have none). The site links to it.
+- **Third-party licenses:** license-maven-plugin `add-third-party` writes `META-INF/THIRD-PARTY.txt` into the jar
+  (compile/runtime dependencies only) and fails the build if a dependency declares no license.
 - **Jira Cloud** removed the classic `/search` (410 Gone); `/search/jql` pages with `nextPageToken` and reports no
   total.
 - **`format`:** a bare name means a class in `net.sigmalab.maven.plugin.jira.formats`; a name with a dot is a full
