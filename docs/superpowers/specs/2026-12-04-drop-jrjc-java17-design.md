@@ -21,7 +21,7 @@ Server / DC and to the current version on Cloud):
 |---|---|---|---|
 | `GET rest/api/latest/project/{key}` (reads `versions`) | create and release goals | yes | yes |
 | `POST rest/api/latest/version` | create-new-jira-version | yes | yes |
-| `PUT` the version's `self` URL | release-jira-version | yes | yes |
+| `PUT rest/api/latest/version/{id}` | release-jira-version | yes | yes |
 | `PUT rest/api/latest/issue/{key}` | release-jira-version, `unresolvedIssues=move` | yes | yes |
 | `GET rest/api/latest/search` (`startAt`, `maxResults`, `expand=names`) | release notes, unresolved issues | yes | removed |
 | `GET rest/api/latest/search/jql` (`nextPageToken`, `fields=*navigable`, `expand=names`) | release notes, unresolved issues | no | yes |

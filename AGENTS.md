@@ -66,7 +66,7 @@ net.sigmalab.maven.plugin.jira
   `MojoExecutionException` with a hint for 401/403/404. Errors fail the build; never swallow them.
 - **Client (`client/`):** `JiraClient` is a small interface with exactly the calls the goals need. `HttpJiraClient`
   implements it, and the requests match what the old Atlassian client sent: `rest/api/latest/project/{key}`,
-  `POST rest/api/latest/version`, `PUT` the version's `self` URL, `PUT rest/api/latest/issue/{key}`,
+  `POST rest/api/latest/version`, `PUT rest/api/latest/version/{id}`, `PUT rest/api/latest/issue/{key}`,
   `rest/api/latest/search` and `rest/api/latest/search/jql`. `JiraJson` parses **leniently**: a missing or null field
   becomes null or empty, never an error, because Jira versions differ. Keep it that way.
 - **Requests go to `jiraURL` only.** Jira's `self` links come from its base-URL setting, which may name another
