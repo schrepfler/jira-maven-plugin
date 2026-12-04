@@ -91,6 +91,16 @@ $h2 Common parameters
 
 Every goal's parameters are listed in its [reference page](plugin-info.html).
 
+$h3 Proxies
+
+Since 0.14.1 the plugin reaches Jira through the active `<proxy>` of your `settings.xml`, chosen as Maven chooses one
+for a repository: a proxy of the Jira URL's protocol (for `https`, else one declared as `http`), unless the Jira host
+matches its `<nonProxyHosts>`. Without one, the JVM's proxy properties (`-Dhttps.proxyHost` ...) apply, as before.
+
+A proxy `<username>` and `<password>` (which may be encrypted) are used when the proxy asks for them. Java refuses
+Basic authentication to a proxy for `https` URLs unless Maven is started with
+`-Djdk.http.auth.tunneling.disabledSchemes=` (for example in `MAVEN_OPTS`).
+
 $h2 Failures
 
 Errors from Jira fail the build, with the HTTP status and a hint for the common cases: 401 (check the credentials),

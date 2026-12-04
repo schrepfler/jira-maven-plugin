@@ -21,6 +21,7 @@ import org.apache.maven.plugin.MojoFailureException;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
 import org.apache.maven.settings.crypto.SettingsDecrypter;
+import org.apache.maven.settings.building.SettingsProblem;
 import org.apache.maven.settings.crypto.SettingsDecryptionRequest;
 import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
@@ -237,6 +238,31 @@ public class AbstractJiraMojoTest {
 
         assertThat(mojo.getConnectionConfig().getCredentials().getPersonalAccessToken().get(),
                 is("decrypted({encrypted-token})"));
+    }
+
+    @Test
+    public void secretThatCannotBeDecryptedFailsTheBuild() {
+        SettingsProblem problem = mock(SettingsProblem.class);
+        when(problem.getSeverity()).thenReturn(SettingsProblem.Severity.ERROR);
+        when(problem.getMessage()).thenReturn("Failed to decrypt password for server jira");
+        SettingsDecryptionResult result = mock(SettingsDecryptionResult.class);
+        when(result.getProblems()).thenReturn(Collections.singletonList(problem));
+        SettingsDecrypter decrypter = mock(SettingsDecrypter.class);
+        when(decrypter.decrypt(any(SettingsDecryptionRequest.class))).thenReturn(result);
+
+        TestAbstractJiraMojo mojo = new TestAbstractJiraMojo();
+        configure(mojo);
+        mojo.setSettingsDecrypter(decrypter);
+        mojo.setSettings(settingsWith(server("user", "{encrypted-with-another-master-password}", null)));
+        mojo.setJiraClient(client);
+
+        try {
+            mojo.execute();
+            fail("An undecryptable secret must fail the build");
+        } catch (MojoExecutionException | MojoFailureException e) {
+            assertThat(e.getMessage(), containsString("Could not decrypt a secret of server " + SERVER_ID));
+        }
+        verifyNoInteractions(client);
     }
 
     // --- authentication choice ------------------------------------------------------------------

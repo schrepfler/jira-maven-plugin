@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 import org.apache.maven.execution.MavenSession;
 import org.apache.maven.plugin.AbstractMojo;
@@ -15,6 +16,7 @@ import org.apache.maven.plugin.logging.Log;
 import org.apache.maven.plugins.annotations.Component;
 import org.apache.maven.plugins.annotations.Parameter;
 import org.apache.maven.project.MavenProject;
+import org.apache.maven.settings.Proxy;
 import org.apache.maven.settings.Server;
 import org.apache.maven.settings.Settings;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
@@ -24,6 +26,7 @@ import org.apache.maven.settings.crypto.SettingsDecrypter;
 import org.apache.maven.settings.crypto.SettingsDecryptionResult;
 
 import net.sigmalab.maven.plugin.jira.client.HttpJiraClient;
+import net.sigmalab.maven.plugin.jira.client.HttpProxy;
 import net.sigmalab.maven.plugin.jira.client.JiraClient;
 import net.sigmalab.maven.plugin.jira.client.JiraException;
 
@@ -149,7 +152,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
      * Load username password from settings if user has not set them in JVM
      * properties
      */
-    private void loadUserInfoFromSettings() {
+    private void loadUserInfoFromSettings() throws MojoExecutionException {
         if ( settingsKey == null ) {
             settingsKey = jiraURL;
         }
@@ -301,7 +304,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         }
     }
 
-    private JiraClient createClient(JiraCredentials credentials) throws URISyntaxException {
+    private JiraClient createClient(JiraCredentials credentials) throws URISyntaxException, MojoExecutionException {
         URI rootURI = computeRootURI(jiraURL);
 
         String authorization;
@@ -316,7 +319,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
 
         getLog().debug("Jira deployment: " + (isJiraCloud() ? "Cloud" : "Server / Data Center"));
         return new HttpJiraClient(rootURI, authorization, Duration.ofSeconds(Math.max(1, connectTimeout)),
-                Duration.ofSeconds(Math.max(1, requestTimeout)));
+                Duration.ofSeconds(Math.max(1, requestTimeout)), httpProxy(rootURI));
     }
 
     /**
@@ -385,7 +388,7 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
     /**
      * Decrypts a value encrypted with {@code mvn --encrypt-password}; plain values are returned unchanged.
      */
-    private String decrypt(String value, String serverId) {
+    private String decrypt(String value, String serverId) throws MojoExecutionException {
         if ( settingsDecrypter == null || value == null ) {
             return value;
         }
@@ -394,10 +397,85 @@ public abstract class AbstractJiraMojo extends AbstractMojo {
         holder.setId(serverId);
         holder.setPassword(value);
         SettingsDecryptionResult result = settingsDecrypter.decrypt(new DefaultSettingsDecryptionRequest(holder));
-        for ( SettingsProblem problem : result.getProblems() ) {
-            getLog().warn("Failed to decrypt a secret of server " + serverId + ": " + problem.getMessage());
-        }
+        failOnProblems(result, "server " + serverId);
         return result.getServer() != null ? result.getServer().getPassword() : value;
+    }
+
+    /**
+     * A secret that cannot be decrypted fails the build here: sending the encrypted text as the password would only
+     * get a puzzling 401 from Jira.
+     */
+    private void failOnProblems(SettingsDecryptionResult result, String owner) throws MojoExecutionException {
+        for ( SettingsProblem problem : result.getProblems() ) {
+            if ( problem.getSeverity() == SettingsProblem.Severity.WARNING ) {
+                getLog().warn("Decrypting a secret of " + owner + " in settings.xml: " + problem.getMessage());
+            } else {
+                throw new MojoExecutionException("Could not decrypt a secret of " + owner + " in settings.xml: "
+                        + problem.getMessage() + ". Check it was encrypted with this machine's master password "
+                        + "(mvn --encrypt-password).", problem.getException());
+            }
+        }
+    }
+
+    /**
+     * The proxy of settings.xml to reach this URL through, chosen as Maven chooses one for a repository: an active
+     * proxy of the URL's protocol (for https, else one declared as http), unless the host matches its nonProxyHosts.
+     */
+    static Optional<Proxy> settingsProxy(Settings settings, URI target) {
+        if ( settings == null || target.getHost() == null || target.getScheme() == null ) {
+            return Optional.empty();
+        }
+        String scheme = target.getScheme().toLowerCase(Locale.ROOT);
+        Proxy fallback = null;
+        for ( Proxy proxy : settings.getProxies() ) {
+            if ( !proxy.isActive() || isBlank(proxy.getHost()) || isNonProxyHost(proxy.getNonProxyHosts(), target.getHost()) ) {
+                continue;
+            }
+            String protocol = isBlank(proxy.getProtocol()) ? "http" : proxy.getProtocol().trim().toLowerCase(Locale.ROOT);
+            if ( protocol.equals(scheme) ) {
+                return Optional.of(proxy);
+            }
+            if ( fallback == null && "https".equals(scheme) && "http".equals(protocol) ) {
+                fallback = proxy;
+            }
+        }
+        return Optional.ofNullable(fallback);
+    }
+
+    /** @param nonProxyHosts host patterns separated by | or commas, with * as a wildcard, as in settings.xml */
+    static boolean isNonProxyHost(String nonProxyHosts, String host) {
+        if ( isBlank(nonProxyHosts) ) {
+            return false;
+        }
+        for ( String pattern : nonProxyHosts.split("[|,]") ) {
+            if ( pattern.isBlank() ) {
+                continue;
+            }
+            String regex = Pattern.quote(pattern.trim()).replace("*", "\\E.*\\Q");
+            if ( Pattern.compile(regex, Pattern.CASE_INSENSITIVE).matcher(host).matches() ) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private HttpProxy httpProxy(URI jira) throws MojoExecutionException {
+        Optional<Proxy> configured = settingsProxy(settings, jira);
+        if ( configured.isEmpty() ) {
+            return null;
+        }
+        Proxy proxy = configured.get();
+        if ( settingsDecrypter != null && proxy.getPassword() != null ) {
+            SettingsDecryptionResult result = settingsDecrypter.decrypt(new DefaultSettingsDecryptionRequest(proxy));
+            failOnProblems(result, "proxy " + proxy.getId());
+            if ( result.getProxy() != null ) {
+                proxy = result.getProxy();
+            }
+        }
+        HttpProxy httpProxy = new HttpProxy(proxy.getHost().trim(), proxy.getPort(),
+                isBlank(proxy.getUsername()) ? null : proxy.getUsername(), proxy.getPassword());
+        getLog().debug("Reaching Jira through the settings.xml proxy " + httpProxy);
+        return httpProxy;
     }
 
     public boolean isSkip() {

@@ -94,15 +94,16 @@ class HttpJiraClientTest {
     }
 
     @Test
-    void releaseVersionAtItsSelfUrl() {
-        jira.stubFor(put(urlPathEqualTo("/jira/rest/api/2/version/2")).willReturn(okJson(version(2, "1.1", true))));
+    void releaseVersionByIdUnderTheConfiguredUrl() {
+        jira.stubFor(put(urlPathEqualTo("/jira/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", true))));
+        // Jira's self link names another host (a misconfigured base URL): it must not be used.
         JiraVersion version = new JiraVersion(2L, "1.1", "Notes", false, false, null,
-                URI.create(jira.baseUrl() + "/jira/rest/api/2/version/2"));
+                URI.create("http://internal.invalid:8080/rest/api/2/version/2"));
 
         JiraVersion released = client.releaseVersion("KEY", version, LocalDate.of(2026, 12, 4));
 
         assertThat(released.released(), is(true));
-        jira.verify(putRequestedFor(urlPathEqualTo("/jira/rest/api/2/version/2")).withRequestBody(equalToJson(
+        jira.verify(putRequestedFor(urlPathEqualTo("/jira/rest/api/latest/version/2")).withRequestBody(equalToJson(
                 "{\"project\":\"KEY\",\"name\":\"1.1\",\"description\":\"Notes\",\"releaseDate\":\"2026-12-04\","
                         + "\"archived\":false,\"released\":true}")));
     }
@@ -252,5 +253,31 @@ class HttpJiraClientTest {
 
         assertThat(e.status().isPresent(), is(false));
         assertThat(e.getMessage(), containsString("Could not reach Jira"));
+    }
+
+    @Test
+    void versionWithoutIdUsesSelfOnlyUnderTheConfiguredUrl() {
+        jira.stubFor(put(urlPathEqualTo("/jira/rest/api/2/version/7")).willReturn(okJson(version(7, "1.1", true))));
+        JiraVersion sameSite = new JiraVersion(null, "1.1", null, false, false, null,
+                URI.create(jira.baseUrl() + "/jira/rest/api/2/version/7"));
+        assertThat(client.releaseVersion("KEY", sameSite, LocalDate.of(2026, 12, 4)).released(), is(true));
+
+        JiraVersion elsewhere = new JiraVersion(null, "1.1", null, false, false, null,
+                URI.create("http://internal.invalid:8080/rest/api/2/version/7"));
+        JiraException e = org.junit.jupiter.api.Assertions.assertThrows(JiraException.class,
+                () -> client.releaseVersion("KEY", elsewhere, LocalDate.of(2026, 12, 4)));
+        assertThat(e.getMessage(), containsString("no id for version '1.1'"));
+    }
+
+    @Test
+    void requestsGoThroughTheProxy() {
+        // WireMock stands in for the proxy: a host that does not exist can only be reached through it.
+        jira.stubFor(get(urlPathEqualTo("/jira/rest/api/latest/project/KEY"))
+                .willReturn(okJson("{\"versions\":[" + version(1, "1.0", true) + "]}")));
+        HttpJiraClient proxied = new HttpJiraClient(URI.create("http://jira.invalid/jira"),
+                HttpJiraClient.basic("user", "secret"), Duration.ofSeconds(5), Duration.ofSeconds(5),
+                new HttpProxy("localhost", jira.getPort(), null, null));
+
+        assertThat(proxied.versions("KEY").get(0).name(), is("1.0"));
     }
 }

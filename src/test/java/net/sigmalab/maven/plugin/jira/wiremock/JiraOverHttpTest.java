@@ -178,14 +178,14 @@ class JiraOverHttpTest {
     void releasesTheVersion() throws Exception {
         jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY"))
                 .willReturn(okJson(project(version(1, "1.0", true), version(2, "1.1", false)))));
-        jira.stubFor(put(urlPathEqualTo("/rest/api/2/version/2")).willReturn(okJson(version(2, "1.1", true))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", true))));
 
         ReleaseVersionMojo mojo = connect(new ReleaseVersionMojo());
         mojo.setJiraURL(base);
         mojo.setReleaseVersion("1.1-SNAPSHOT");
         mojo.execute();
 
-        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/2/version/2"))
+        jira.verify(putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2"))
                 .withRequestBody(matchingJsonPath("$.released", equalTo("true")))
                 .withRequestBody(matchingJsonPath("$.releaseDate", matching("\\d{4}-\\d{2}-\\d{2}"))));
     }
@@ -199,7 +199,7 @@ class JiraOverHttpTest {
         mojo.setReleaseVersion("9.9");
 
         assertThrows(MojoFailureException.class, mojo::execute);
-        jira.verify(0, putRequestedFor(urlPathEqualTo("/rest/api/2/version/2")));
+        jira.verify(0, putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2")));
     }
 
     // --- generate-release-notes ----------------------------------------------------------------------

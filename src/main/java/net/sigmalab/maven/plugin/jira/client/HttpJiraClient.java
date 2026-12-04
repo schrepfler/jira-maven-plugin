@@ -1,6 +1,9 @@
 package net.sigmalab.maven.plugin.jira.client;
 
 import java.io.IOException;
+import java.net.Authenticator;
+import java.net.InetSocketAddress;
+import java.net.PasswordAuthentication;
 import java.net.ProxySelector;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -46,13 +49,38 @@ public final class HttpJiraClient implements JiraClient {
      * @param authorization the Authorization header value: {@link #basic} or {@link #bearer}
      */
     public HttpJiraClient(URI root, String authorization, Duration connectTimeout, Duration requestTimeout) {
+        this(root, authorization, connectTimeout, requestTimeout, null);
+    }
+
+    /**
+     * @param proxy the proxy to use; null for the JVM's default proxy selection (such as {@code -Dhttps.proxyHost})
+     */
+    public HttpJiraClient(URI root, String authorization, Duration connectTimeout, Duration requestTimeout,
+            HttpProxy proxy) {
         String base = Objects.requireNonNull(root, "root").toString();
         this.root = URI.create(base.endsWith("/") ? base : base + "/");
         this.authorization = Objects.requireNonNull(authorization, "authorization");
         this.requestTimeout = requestTimeout != null ? requestTimeout : DEFAULT_REQUEST_TIMEOUT;
-        this.http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+        HttpClient.Builder builder = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(connectTimeout != null ? connectTimeout : DEFAULT_CONNECT_TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NORMAL).proxy(ProxySelector.getDefault()).build();
+                .followRedirects(HttpClient.Redirect.NORMAL);
+        if ( proxy == null ) {
+            builder.proxy(ProxySelector.getDefault());
+        } else {
+            builder.proxy(ProxySelector.of(new InetSocketAddress(proxy.host(), proxy.port())));
+            if ( proxy.username() != null ) {
+                char[] password = proxy.password() != null ? proxy.password().toCharArray() : new char[0];
+                builder.authenticator(new Authenticator() {
+                    @Override
+                    protected PasswordAuthentication getPasswordAuthentication() {
+                        // Only for the proxy: Jira's own credentials travel in the Authorization header.
+                        return getRequestorType() == RequestorType.PROXY
+                                ? new PasswordAuthentication(proxy.username(), password) : null;
+                    }
+                });
+            }
+        }
+        this.http = builder.build();
     }
 
     /** HTTP Basic: username and password, or a Jira Cloud account e-mail and API token. */
@@ -96,8 +124,24 @@ public final class HttpJiraClient implements JiraClient {
         body.put("releaseDate", releaseDate.toString());
         body.put("archived", version.archived());
         body.put("released", true);
-        URI target = version.self() != null ? version.self() : resolve(API + "version/" + version.id(), null);
-        return JiraJson.version(send("PUT", target, body));
+        return JiraJson.version(send("PUT", versionUri(version), body));
+    }
+
+    /**
+     * Where a version is updated: under the configured Jira URL, by id. The version's {@code self} link is used only
+     * when Jira sent no id, and only if it points at the configured Jira: Jira builds it from its base URL setting,
+     * which can name another host (or plain http) behind a reverse proxy, and credentials must not go there.
+     */
+    private URI versionUri(JiraVersion version) {
+        if ( version.id() != null ) {
+            return resolve(API + "version/" + version.id(), null);
+        }
+        URI self = version.self();
+        if ( self != null && self.toString().startsWith(root.toString()) ) {
+            return self;
+        }
+        throw new JiraException("Jira reported no id for version '" + version.name() + "', so it cannot be updated.",
+                null);
     }
 
     @Override

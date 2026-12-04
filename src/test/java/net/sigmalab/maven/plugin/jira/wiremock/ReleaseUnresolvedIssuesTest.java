@@ -47,7 +47,7 @@ class ReleaseUnresolvedIssuesTest {
         jira.stubFor(get(urlPathEqualTo("/rest/api/latest/project/KEY")).willReturn(okJson(project(
                 version(9, "other", false), version(1, "1.0", true), version(2, "1.1", false),
                 version(4, "2.0", true), version(3, "1.2", false)))));
-        jira.stubFor(put(urlPathEqualTo("/rest/api/2/version/2")).willReturn(okJson(version(2, "1.1", true))));
+        jira.stubFor(put(urlPathEqualTo("/rest/api/latest/version/2")).willReturn(okJson(version(2, "1.1", true))));
         jira.stubFor(put(urlPathMatching("/rest/api/latest/issue/KEY-\\d+")).willReturn(noContent()));
     }
 
@@ -102,7 +102,7 @@ class ReleaseUnresolvedIssuesTest {
     }
 
     private void verifyReleased(int times) {
-        jira.verify(times, putRequestedFor(urlPathEqualTo("/rest/api/2/version/2"))
+        jira.verify(times, putRequestedFor(urlPathEqualTo("/rest/api/latest/version/2"))
                 .withRequestBody(matchingJsonPath("$.released", equalTo("true"))));
     }
 
