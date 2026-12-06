@@ -29,7 +29,7 @@
         <license.maven.plugin.version>2.7.0</license.maven.plugin.version>
         <versions.maven.plugin.version>2.19.1</versions.maven.plugin.version>
         <fugue.version>6.1.2</fugue.version>
-        <maven.version>3.9.11</maven.version>
+        <maven.version>3.10.2</maven.version>
         <gitflow.maven.plugin.version>1.21.0</gitflow.maven.plugin.version>
         <maven.clean.plugin.version>3.5.0</maven.clean.plugin.version>
         <maven.deploy.plugin.version>3.1.4</maven.deploy.plugin.version>
