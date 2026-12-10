@@ -27,7 +27,7 @@
         <maven.gpg.plugin.version>3.2.8</maven.gpg.plugin.version>
         <maven.cyclonedx.plugin.version>2.9.3</maven.cyclonedx.plugin.version>
         <license.maven.plugin.version>2.10.0</license.maven.plugin.version>
-        <versions.maven.plugin.version>2.25.3</versions.maven.plugin.version>
+        <versions.maven.plugin.version>2.26.0</versions.maven.plugin.version>
         <maven.version>3.9.16</maven.version>
         <maven.clean.plugin.version>3.5.0</maven.clean.plugin.version>
         <maven.deploy.plugin.version>3.2.0</maven.deploy.plugin.version>
