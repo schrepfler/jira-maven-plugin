@@ -34,7 +34,7 @@ jobs:
 
     steps:
       - name: Setup Maven Action
-        uses: s4u/setup-maven-action@v1.22.0
+        uses: s4u/setup-maven-action@v1.23.0
         with:
             java-version: 21
             java-distribution: 'liberica'
