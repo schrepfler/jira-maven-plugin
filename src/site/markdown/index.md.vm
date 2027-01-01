@@ -37,6 +37,7 @@ $h2 Versions
 
 | Plugin | Java (to run Maven) | Maven | Jira REST client |
 |--------|---------------------|-------|------------------|
+| 0.15.x | 17+ | 3.9.0+ (Maven 4 tested) | built in |
 | 0.14.x | 17+ | 3.9.5+ (Maven 4 tested) | built in |
 | 0.13.x | 25+ | 3.9.5+ (Maven 4 tested) | Atlassian 8.x |
 | 0.12.x | 25+ | 3.9.5+ (Maven 4 tested) | Atlassian 8.x |

@@ -18,7 +18,7 @@ the Maven Release Plugin, and a reference page for every goal and parameter.
 
 ## Quick start
 
-Requires Java 17+ and Maven 3.9.5+ (Maven 4 is tested too).
+Requires Java 17+ and Maven 3.9.0+ (Maven 4 is tested too).
 
 ```xml
 <plugin>
@@ -55,7 +55,8 @@ use a personal access token without a username, or a username and `<password>`; 
 
 | Plugin | Java (Maven JVM) | Maven | Jira REST client | Notes |
 |--------|------------------|-------|------------------|-------|
-| 0.14.x | 17+ | 3.9.5+ | built in | Current line; custom release-note formats need a new constructor |
+| 0.15.x | 17+ | 3.9.0+ | built in | Current line |
+| 0.14.x | 17+ | 3.9.5+ | built in | Superseded by 0.15.x; custom release-note formats need a new constructor |
 | 0.13.x | 25+ | 3.9.5+ | Atlassian 8.x | Superseded by 0.14.x |
 | 0.12.x | 25+ | 3.9.5+ | Atlassian 8.x | Superseded by 0.14.x |
 | 0.11.x | 25+ | 3.9.5+ | Atlassian 8.x | Superseded by 0.14.x |

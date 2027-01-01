@@ -52,7 +52,7 @@
     </properties>
 
     <prerequisites>
-        <maven>3.9.5</maven>
+        <maven>3.9.0</maven>
     </prerequisites>
 
     <developers>
@@ -418,8 +418,8 @@
                         <configuration>
                             <rules>
                                 <requireMavenVersion>
-                                    <version>[3.9.5,)</version>
-                                    <message>Maven 3.9.5 or newer is required to build this plugin.</message>
+                                    <version>[3.9.0,)</version>
+                                    <message>Maven 3.9.0 or newer is required to build this plugin.</message>
                                 </requireMavenVersion>
                                 <requireJavaVersion>
                                     <version>[17,)</version>
@@ -586,6 +586,16 @@
                 <version>${maven.plugin.plugin.version}</version>
                 <configuration>
                     <requirementsHistories>
+                        <requirementsHistory>
+                            <version>0.15.x</version>
+                            <maven>3.9.0+</maven>
+                            <jdk>17</jdk>
+                        </requirementsHistory>
+                        <requirementsHistory>
+                            <version>0.14.x</version>
+                            <maven>3.9.5+</maven>
+                            <jdk>17</jdk>
+                        </requirementsHistory>
                         <requirementsHistory>
                             <version>0.11.x, 0.12.x, 0.13.x</version>
                             <maven>3.9.5+</maven>

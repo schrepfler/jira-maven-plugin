@@ -11,7 +11,7 @@ A Maven plugin (`net.sigmalab.maven.plugins:jira-maven-plugin`, goal prefix `jir
 and talks to Jira Cloud, Jira Server 7.0+ and Jira Data Center over the REST API.
 
 - **Java 17** is the floor (`maven.compiler.release` 17, enforced). Don't use newer APIs; CI builds on 17, 21 and 25.
-- **Maven 3.9.5** is the minimum, and Maven 4 (release candidates for now) is tested.
+- **Maven 3.9.0** is the minimum, and Maven 4 (release candidates for now) is tested.
 - **One runtime dependency:** Jackson 3 (`tools.jackson.core:jackson-databind`; packages are `tools.jackson.*`, not
   `com.fasterxml.jackson.*`). HTTP is the JDK's `java.net.http.HttpClient`. Think hard before adding a dependency:
   it runs in every user's build, and the old Atlassian client is why 0.11–0.13 needed Java 25.
@@ -26,7 +26,7 @@ and talks to Jira Cloud, Jira Server 7.0+ and Jira Data Center over the REST API
 ./mvnw verify -Pintegration-tests -Djira.url=… -Djira.username=… -Djira.pat=… -Djira.projectKey=…   # real Jira, opt-in
 ```
 
-The Maven wrapper pins Maven 3.9.5 (the minimum). `.sdkmanrc` selects a JDK for local work; any JDK 17+ builds.
+The Maven wrapper pins Maven 3.9.5 (newer than the minimum). `.sdkmanrc` selects a JDK for local work; any JDK 17+ builds.
 
 Test layers, all under `src/test/java/net/sigmalab/maven/plugin/jira/`:
 
@@ -123,7 +123,7 @@ Workflows in `.github/workflows/`:
 
 | Workflow | Trigger | Does |
 |---|---|---|
-| `maven.yml` (Java CI with Maven) | push / PR to master, develop, support/** | `mvn verify`: Maven 3.9.5 on JDK 17, 3.10.2 on JDK 25, JDK 21, Maven 4 RC on JDK 17 (non-blocking) |
+| `maven.yml` (Java CI with Maven) | push / PR to master, develop, support/** | `mvn verify`: Maven 3.9.0 and 3.9.5 on JDK 17, 3.10.2 on JDK 25, JDK 21, Maven 4 RC on JDK 17 (non-blocking) |
 | `maven-snapshot.yml` | push to develop, support/** | publishes `-SNAPSHOT`s to Central's snapshot repo (maven-deploy-plugin; central-publishing-maven-plugin NPEs on snapshots) |
 | `maven-publish.yml` (Maven Package) | GitHub release published | signs and publishes to Maven Central via the Central Portal; a manual run is a validate-only dry run |
 | `site.yml` | GitHub release published | publishes the site to GitHub Pages, only for the latest release |
