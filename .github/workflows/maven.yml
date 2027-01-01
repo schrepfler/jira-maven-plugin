@@ -26,7 +26,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: 'Maven 3.9.5'     # the plugin's minimums: Maven 3.9.5 on Java 17
+          - name: 'Maven 3.9.0'     # the plugin's minimum: Maven 3.9.0 on Java 17
+            maven: '3.9.0'
+            java: 17
+            experimental: false
+          - name: 'Maven 3.9.5'     # the previous minimum, kept as a required check
             maven: '3.9.5'
             java: 17
             experimental: false
